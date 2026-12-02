@@ -32,6 +32,10 @@
   pack's ground, and walking into it tells you whose it is. What a pack's land gives is what it lives on. New setting
   `territory` (on; off keeps the old radius). A new pack, or one from an older world, settles into its first
   ground the day its land is read (up to 40 chunks), not a chunk a night. See TERRITORY.md.
+- **Crafts, leather and wool.** Packs raise a granary, a tannery and loom, a forge and watchtowers near their
+  settlement, and their grunts come out in the pack's kit: dyed leather, chainmail and iron, iron weapons. Pens give
+  leather and wool. Halls can be robbed and wrecked like worksites; worksites and halls now keep clear of the ground
+  a settlement grows over. See CRAFTS.md.
 - **Worksites, and wood.** Packs build farms, pens with real animals, fisheries and lumber camps on chunks of their own
   ground that suit them, with real blocks, and live off them: food, and wood, a new resource that settlements and
   worksites are built with. In sight, their grunts work them: farmers harvest and replant, herders mind the animals,
