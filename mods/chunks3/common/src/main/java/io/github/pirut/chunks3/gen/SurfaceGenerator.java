@@ -88,6 +88,14 @@ public abstract class SurfaceGenerator implements CubeGenerator {
     @Nullable private volatile TerrainSlabs terrainSlabs;
     /** Whether coarse dirt may generate; worlds keep it unless they pinned it off. */
     private volatile boolean coarseDirt = true;
+    /** Blocks under sea level (or under a lower floor) below which caves fill with lava; worlds keep vanilla's depth unless they pinned another. */
+    private volatile int caveLavaDepth = Underground.LAVA_DEPTH;
+    /** Vanilla's cave lava depth, in blocks under sea level (or under a lower floor): Y -56 under a sea at Y 62. */
+    public static final int DEFAULT_LAVA_DEPTH = Underground.LAVA_DEPTH;
+    /** The shallowest and deepest cave lava a world may pin, in blocks under its lava floor. */
+    public static final int LEAST_LAVA_DEPTH = Underground.LEAST_LAVA_DEPTH, MOST_LAVA_DEPTH = Underground.MOST_LAVA_DEPTH;
+    /** A cave lava depth within the range a world may pin. */
+    public static int lavaDepth(int depth) { return Underground.lavaDepth(depth); }
 
     /** Cave noise is drawn from {@code random} after whatever the subclass drew from it. */
     protected SurfaceGenerator(long seed, Registry<Biome> biomes, RandomSource random) {
@@ -120,6 +128,13 @@ public abstract class SurfaceGenerator implements CubeGenerator {
     public final boolean coarseDirt() { return coarseDirt; }
     /** Lets a subclass reach its own parts when coarse dirt is turned off. */
     protected void onCoarseDirtOff() {}
+    /**
+     * Sets how many blocks under sea level (or under the local floor, where that is lower) caves fill with lava, for a
+     * world that pinned it before its first cube; clamped to {@link #LEAST_LAVA_DEPTH}..{@link #MOST_LAVA_DEPTH}.
+     */
+    public final void caveLavaDepth(int depth) { caveLavaDepth = Underground.lavaDepth(depth); }
+    /** Blocks under sea level (or a lower floor) below which this world's caves hold lava. */
+    public final int caveLavaDepth() { return caveLavaDepth; }
     protected static Holder<Biome> holder(Registry<Biome> registry, ResourceKey<Biome> key) { return registry.getHolderOrThrow(key); }
 
     /** Fractal noise: {@code octaves} layers of {@code noise}, each half as strong and 2.03x as fine, averaged by weight. */
@@ -167,7 +182,7 @@ public abstract class SurfaceGenerator implements CubeGenerator {
      * What fills a cave at a height over a column's {@linkplain #datum floor}: air, or lava where vanilla's
      * deep caves hold it; null keeps the rock, so no cave opens there.
      */
-    @Nullable protected BlockState cavity(int y, int floor) { return Underground.cavity(y, floor, seaLevel()); }
+    @Nullable protected BlockState cavity(int y, int floor) { return Underground.cavity(y, floor, seaLevel(), caveLavaDepth); }
 
     /** Whether giant sequoia groves may be near a column; their trees stand far taller than any other. */
     protected boolean giants(int x, int z) { return false; }
@@ -312,6 +327,17 @@ public abstract class SurfaceGenerator implements CubeGenerator {
         return (int) (groundOf(x, z) >> 32);
     }
 
+    /** Any thread; never reads map data, so it never waits on a download. */
+    @Override public final int surfaceYIfKnown(int x, int z) {
+        long key = columnKey(x >> 4, z >> 4);
+        Column cached = columns.get(key);
+        if (cached != null) return cached.height[((z & 15) + 1) * 18 + (x & 15) + 1];
+        java.util.concurrent.atomic.AtomicLongArray known = grounds.get(key);
+        if (known == null) return UNKNOWN_Y;
+        long packed = known.get((z & 15) << 4 | x & 15);
+        return packed == UNKNOWN ? UNKNOWN_Y : (int) (packed >> 32);
+    }
+
     /** Ground and water of columns asked about before their cube column is made, packed as ground << 32 | water. */
     private final ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicLongArray> grounds = new ConcurrentHashMap<>();
     /** Exact maximum ground height per chunk, used as a cheap neighbour bound for sky cubes. */
@@ -323,15 +349,16 @@ public abstract class SurfaceGenerator implements CubeGenerator {
         Integer known = maxGrounds.get(key);
         if (known != null) return known;
         if (maxGrounds.size() > MemoryPressure.scaled(32768)) maxGrounds.clear();
-        return maxGrounds.computeIfAbsent(key, k -> {
-            int x0 = cx << 4, z0 = cz << 4, max = Integer.MIN_VALUE;
-            int[] sample = new int[2];
-            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
-                ground(x0 + dx, z0 + dz, sample);
-                max = Math.max(max, sample[0]);
-            }
-            return max;
-        });
+        // Worked out outside the map: inside computeIfAbsent the map's bin stayed locked across the terrain reads
+        // (a download, at worst), holding up other workers and the thread that sheds caches when memory is short.
+        int x0 = cx << 4, z0 = cz << 4, max = Integer.MIN_VALUE;
+        int[] sample = new int[2];
+        for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
+            ground(x0 + dx, z0 + dz, sample);
+            max = Math.max(max, sample[0]);
+        }
+        maxGrounds.putIfAbsent(key, max);
+        return max;
     }
 
     /** Drops column caches that are over the short cap. Called when memory runs short, from the watcher thread. */

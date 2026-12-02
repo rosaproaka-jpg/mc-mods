@@ -28,19 +28,19 @@ class ModCompatMixinsTest {
     }
 
     @Test void compatMixinsRegisteredInExpectedSections() throws Exception {
-        try (var input = getClass().getClassLoader().getResourceAsStream("chunks3.mixins.json")) {
+        try (var input = getClass().getClassLoader().getResourceAsStream("chunks3.compat.mixins.json")) {
             assertNotNull(input);
             JsonObject root = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
                     .getAsJsonObject();
             Set<String> common = names(root.getAsJsonArray("mixins"));
             Set<String> client = names(root.getAsJsonArray("client"));
 
-            for (String m : List.of("compat.ImmersiveVehiclesWorldMixin", "compat.ImmersiveVehiclesEntityMixin")) {
+            for (String m : List.of("ImmersiveVehiclesWorldMixin", "ImmersiveVehiclesEntityMixin")) {
                 assertTrue(common.contains(m), "Expected common mixin " + m);
                 assertFalse(client.contains(m), "Common mixin must not also be in client: " + m);
             }
-            for (String m : List.of("compat.RagdollifiedTickMixin", "compat.BloodyBitsSpatterMixin",
-                    "compat.WakesCubicHeightMixin")) {
+            for (String m : List.of("RagdollifiedTickMixin", "BloodyBitsSpatterMixin",
+                    "WakesCubicHeightMixin")) {
                 assertTrue(client.contains(m), "Expected client mixin " + m);
                 assertFalse(common.contains(m), "Client mixin must not be in common: " + m);
             }
@@ -56,6 +56,61 @@ class ModCompatMixinsTest {
         assertFalse(plugin.shouldApplyMixin("mcinterface1211.WrapperWorld", pkg + "ImmersiveVehiclesWorldMixin"));
         assertFalse(plugin.shouldApplyMixin("mcinterface1211.BuilderEntityExisting", pkg + "ImmersiveVehiclesEntityMixin"));
         assertTrue(plugin.shouldApplyMixin("net.minecraft.world.level.Level", "io.github.pirut.chunks3.mixin.CubicLevelMixin"));
+    }
+
+    /**
+     * The compat mixins that apply on Fabric must name their Minecraft targets so Fabric's build
+     * remaps them. A mixin that is {@code remap = false} for another mod's names inherits that on
+     * each {@code @At}; one whose Minecraft target is left unremapped matches nothing on Fabric,
+     * silently with {@code require = 0} (#265: Xaero's maps drew black there).
+     */
+    @Test void fabricCompatMixinsRemapTheirMinecraftTargets() throws Exception {
+        String pkg = "io.github.pirut.chunks3.mixin.compat.";
+        for (String name : List.of("XaeroMinimapWriterMixin", "XaeroWorldMapWriterMixin", "XaeroWorldMapDimensionMixin", "XaeroWorldMapSlopeMixin")) {
+            assertTrue(OptionalMixins.appliesOnFabric(pkg + name), name + " should apply on Fabric");
+        }
+        assertFalse(OptionalMixins.appliesOnFabric(pkg + "WorldEditWorldMixin"), "untested compat mixins stay NeoForge-only");
+        assertTrue(OptionalMixins.appliesOnFabric("io.github.pirut.chunks3.mixin.CubicLevelMixin"));
+        for (String name : OptionalMixins.ON_FABRIC) {
+            org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+            try (var input = getClass().getClassLoader().getResourceAsStream((pkg + name).replace('.', '/') + ".class")) {
+                assertNotNull(input, name);
+                new org.objectweb.asm.ClassReader(input.readAllBytes()).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE);
+            }
+            Boolean classRemap = null;
+            for (org.objectweb.asm.tree.AnnotationNode mixin : annotations(node.invisibleAnnotations, node.visibleAnnotations)) {
+                if (mixin.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;")) classRemap = (Boolean) value(mixin, "remap");
+            }
+            boolean remapByDefault = classRemap == null || classRemap;
+            for (org.objectweb.asm.tree.MethodNode method : node.methods) {
+                for (org.objectweb.asm.tree.AnnotationNode injector : annotations(method.invisibleAnnotations, method.visibleAnnotations)) {
+                    Object at = value(injector, "at");
+                    List<?> ats = at instanceof List<?> list ? list : at == null ? List.of() : List.of(at);
+                    for (Object one : ats) {
+                        org.objectweb.asm.tree.AnnotationNode node1 = (org.objectweb.asm.tree.AnnotationNode) one;
+                        Object target = value(node1, "target");
+                        Object remap = value(node1, "remap");
+                        boolean remapped = remap == null ? remapByDefault : (Boolean) remap;
+                        if (target instanceof String text && text.startsWith("Lnet/minecraft/")) {
+                            assertTrue(remapped, name + "." + method.name + " targets " + text + " without remapping it for Fabric");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<org.objectweb.asm.tree.AnnotationNode> annotations(List<org.objectweb.asm.tree.AnnotationNode> a, List<org.objectweb.asm.tree.AnnotationNode> b) {
+        List<org.objectweb.asm.tree.AnnotationNode> all = new ArrayList<>();
+        if (a != null) all.addAll(a);
+        if (b != null) all.addAll(b);
+        return all;
+    }
+
+    private static Object value(org.objectweb.asm.tree.AnnotationNode annotation, String key) {
+        if (annotation.values == null) return null;
+        for (int i = 0; i + 1 < annotation.values.size(); i += 2) if (key.equals(annotation.values.get(i))) return annotation.values.get(i + 1);
+        return null;
     }
 
     @Test void bloodyBitsOriginRebaseEliminatesFloat32Cancellation() {

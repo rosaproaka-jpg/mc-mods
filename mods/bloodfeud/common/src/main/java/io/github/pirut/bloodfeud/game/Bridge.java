@@ -72,52 +72,6 @@ public final class Bridge {
                                 .then(Commands.argument("z", IntegerArgumentType.integer())
                                         .then(Commands.argument("tier", StringArgumentType.word()).executes(Bridge::camp))))))
                 .then(Commands.literal("packs").executes(c -> reply(c, packs(live(c)))))
-                .then(Commands.literal("army")
-                        .then(Commands.literal("spawn").then(Commands.argument("bands", IntegerArgumentType.integer(1, 200))
-                                .then(Commands.argument("size", IntegerArgumentType.integer(1, 100))
-                                        .then(Commands.argument("x", IntegerArgumentType.integer())
-                                                .then(Commands.argument("z", IntegerArgumentType.integer()).executes(c -> {
-                                                    Live l = live(c);
-                                                    if (l.army != null) l.army.clear();
-                                                    l.army = new ArmyTest(c.getSource().getServer().overworld());
-                                                    int made = l.army.spawn(IntegerArgumentType.getInteger(c, "bands"),
-                                                            IntegerArgumentType.getInteger(c, "size"),
-                                                            IntegerArgumentType.getInteger(c, "x"), IntegerArgumentType.getInteger(c, "z"));
-                                                    return reply(c, List.of("army spawned=" + made));
-                                                }))))))
-                        .then(Commands.literal("run").then(Commands.argument("how", StringArgumentType.word()).executes(c -> {
-                            Live l = live(c);
-                            String how = StringArgumentType.getString(c, "how");
-                            if (l.army == null) return fail(c, "no army: /bloodfeud bridge army spawn first");
-                            if (!List.of("java", "kawa", "off").contains(how)) return fail(c, "run java|kawa|off");
-                            l.army.run(how);
-                            return reply(c, l.army.status());
-                        })))
-                        .then(Commands.literal("status").executes(c -> {
-                            Live l = live(c);
-                            return l.army == null ? fail(c, "no army") : reply(c, l.army.status());
-                        }))
-                        .then(Commands.literal("clear").executes(c -> {
-                            Live l = live(c);
-                            if (l.army != null) l.army.clear();
-                            l.army = null;
-                            return reply(c, List.of("army=cleared"));
-                        })))
-                .then(Commands.literal("lisp").executes(c -> {
-                    // Feasibility test C0.1: the Kawa runtime and classes compiled from Scheme, inside the mod.
-                    List<String> out = new ArrayList<>();
-                    for (java.util.function.Supplier<String> part : List.<java.util.function.Supplier<String>>of(
-                            io.github.pirut.bloodfeud.feud.tactics.LispProbe::run,
-                            io.github.pirut.bloodfeud.feud.tactics.LispProbe::doctrine)) {
-                        try {
-                            out.add(part.get());
-                        } catch (Throwable e) { // each part on its own: one failing doesn't hide the other
-                            BloodFeud.LOG.error("Blood Feud: part of the Lisp probe failed", e);
-                            out.add("error=" + e);
-                        }
-                    }
-                    return reply(c, out);
-                }))
                 .then(Commands.literal("sight")
                         .then(Commands.literal("watchers").executes(c -> {
                             // A site near a watcher counts as seen: its crew builds it in the open, at the configured

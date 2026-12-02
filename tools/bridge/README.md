@@ -37,7 +37,7 @@ tools/bridge/bridge stop
 | `wait-nights N` | `/time add 24000` N times, waiting each time until the mod has played the night |
 | `read-log [--all] [--check] [--debug]` | Errors, warnings and the mod's lines; `--debug` adds `logs/debug.log` |
 | `status` | `/bloodfeud bridge status` as a dictionary |
-| `scenario base\|terrain\|restart\|army\|mine` | See below; results go to `tools/bridge/out/<time>-<name>/` (git-ignored) |
+| `scenario base\|terrain\|restart\|mine` | See below; results go to `tools/bridge/out/<time>-<name>/` (git-ignored) |
 
 `wait-nights` moves the clock with `/time add` rather than `/time set`: always forward, so the mod never sees time
 turned back (it treats that as a reset).
@@ -71,9 +71,6 @@ turned back (it treats that as a reset).
 - **restart** (AC-24, a real restart): a pack's camp is built slowly (`campBlocksPerMinute=6`); the server stops part
   way, starts again, and the build must resume from the same step and finish.
 
-- **army** (war-room feasibility test C0.3): a flat world; 100, 300 and 600 real mobs in bands of 20, commanded once
-  a second by the general and every band leader at once, off the server thread, in Java and in Kawa; tick times
-  with and without the war room (`--sizes`, `--window`).
 
 - **mine** (miners, WORK.md): camps round spawn on real ground, a night to fill their faces, a watcher by each; then
   the tick cost with every pack mining in sight (AC-32, `--window`), a miner killed (AC-30) and a real stop and start
@@ -87,9 +84,6 @@ turned back (it treats that as a reset).
 
 `tools/bridge/bridge prod-check fabric|neoforge` builds the mod's jar, installs a real dedicated server from the
 loader's own installer in `mods/bloodfeud/<loader>/run-prod/` (EULA accepted there only), puts the jar in `mods/`
-exactly as a player would, and runs the Lisp (Kawa) probe and the doctrine check (C0.1) over RCON.
-
-The C0.2 benchmark, with no Minecraft: `./gradlew :bloodfeud:fabric:tacticsLab` (table printed, CSV in
-`mods/bloodfeud/fabric/build/tactics-lab.csv`).
+exactly as a player would, and checks it over RCON.
 
 What each scenario found, and the choices behind the bridge, are in `mods/bloodfeud/DECISIONS.md` (D-21 onward).

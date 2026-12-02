@@ -43,6 +43,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
@@ -658,6 +660,14 @@ class AxisFirstSpawnReviewFixesTest {
             int bxLeaf = lx + 32;
             int bzLeaf = lz + 32;
             BlockPos[] leafProbePos = new BlockPos[1];
+            // The single CubicEvents.tick below must land C (and so fire the listener) in that very tick. Arrivals only
+            // go once the cubes round the landing are loaded and its structures known, and the spawn's cubes can be let
+            // go while the players stand away from it. Wait for the structures here, then load the cubes in the same
+            // server task as the tick, so the landing is ready whatever the runner's timing.
+            waitUntil(server, () -> {
+                ServerCubeWorld cubes = (ServerCubeWorld) CubicLevel.of(axis);
+                return cubes.structuresReadyAround(landingAt(cubes, lx, lz));
+            }, 120_000, "structures known round the spawn landing");
             NeoForge.EVENT_BUS.addListener(midArriveMutator);
             try {
                 onServer(server, () -> {
@@ -667,11 +677,14 @@ class AxisFirstSpawnReviewFixesTest {
                     BlockPos bBase = new BlockPos(bxLeaf, bGround, bzLeaf);
                     AxisReadiness.ensureLoadedSync(axis, bBase, 1);
                     // Build a closed leaf canopy around (bxLeaf, bGround+1, bzLeaf) so standOn would clear leaves if invoked.
+                    // Persistent, as player-placed leaves are: with no log nearby, plain leaves decay on random ticks,
+                    // and a decayed probe read as a cleared one.
+                    BlockState leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
                     for (int dx = -4; dx <= 4; dx++) {
                         for (int dz = -4; dz <= 4; dz++) {
                             axis.setBlock(new BlockPos(bxLeaf + dx, bGround, bzLeaf + dz), Blocks.STONE.defaultBlockState(), 3);
-                            axis.setBlock(new BlockPos(bxLeaf + dx, bGround + 1, bzLeaf + dz), Blocks.OAK_LEAVES.defaultBlockState(), 3);
-                            axis.setBlock(new BlockPos(bxLeaf + dx, bGround + 2, bzLeaf + dz), Blocks.OAK_LEAVES.defaultBlockState(), 3);
+                            axis.setBlock(new BlockPos(bxLeaf + dx, bGround + 1, bzLeaf + dz), leaves, 3);
+                            axis.setBlock(new BlockPos(bxLeaf + dx, bGround + 2, bzLeaf + dz), leaves, 3);
                         }
                     }
                     leafProbePos[0] = new BlockPos(bxLeaf, bGround + 1, bzLeaf);
@@ -688,6 +701,11 @@ class AxisFirstSpawnReviewFixesTest {
                     assertTrue(CubicEvents.arrivalPending(playerA));
                     assertTrue(CubicEvents.arrivalPending(playerB));
                     assertTrue(CubicEvents.arrivalPending(playerC));
+
+                    BlockPos landing = landingAt(cubes, lx, lz);
+                    AxisReadiness.ensureLoadedSync(axis, landing, 1);
+                    assertTrue(cubes.readyAround(landing) && cubes.structuresReadyAround(landing),
+                            "Precondition: the spawn landing must be ready so C lands in this tick");
 
                     AxisRespawn.STAND_ON_INVOKED_FOR_TEST.clear();
                     AxisRespawn.recordStandOnForTest = true;
@@ -1354,5 +1372,10 @@ class AxisFirstSpawnReviewFixesTest {
         } finally {
             server.stopAndJoin();
         }
+    }
+
+    /** The block CubicEvents.arrive waits on for an arrival at this column: the ground or water surface. */
+    private static BlockPos landingAt(ServerCubeWorld cubes, int x, int z) {
+        return new BlockPos(x, Math.max(cubes.generator().surfaceY(x, z), cubes.generator().waterY(x, z)), z);
     }
 }

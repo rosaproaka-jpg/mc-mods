@@ -745,69 +745,6 @@ def scenario_showcase(args):
     say(f"world: {zpath} ({os.path.getsize(zpath) // 1024} KB)")
 
 
-def scenario_army(args):
-    """C0.3: real mobs in bands of 20 round a moving enemy, commanded once a second by the war room (the general and
-    every leader at once, off the server thread), in Java and in Kawa; and the same mobs with no war room, for the
-    game's own cost. Tick times include the mod's part (D-24)."""
-    d = out_dir("army")
-    sizes = [int(x) for x in args.sizes.split(",")]
-    rows = []
-    # A flat world: water, cliffs and caves would mix the terrain's cost (and mobs lost to it) into the war room's.
-    start(world="army", seed=args.seed, fresh=True, strategy="on", props={"level-type": "minecraft:flat"})
-    try:
-        # maxEntityCramming 0: the test doctrine crowds dozens of mobs round one point, and the game would kill them
-        # for it, which would mix deaths into the timings.
-        for rule in ("doMobSpawning false", "doDaylightCycle false", "doFireTick false", "maxEntityCramming 0"):
-            cmd("gamerule " + rule, quiet=True)
-        cmd("time set 6000", quiet=True)
-        sx, sz = spawn_point()
-        x, z = sx + 120, sz
-        for k in sizes:
-            bands = max(1, k // 20)
-            out = cmd(f"bloodfeud bridge army spawn {bands} 20 {x} {z}", quiet=True)
-            if "army spawned=" not in out:
-                raise BridgeError("couldn't spawn the army: " + out)
-            spawned = int(kv(out)["spawned"])
-            time.sleep(10)  # let them land and the forced chunks settle
-            for mode in ("off", "java", "kawa"):
-                cmd(f"bloodfeud bridge army run {mode}", quiet=True)
-                time.sleep(3)
-                cmd("bloodfeud bridge perf reset", quiet=True)
-                time.sleep(args.window)
-                perf_lines = cmd("bloodfeud bridge perf", quiet=True).splitlines()
-                perf = {**kv(perf_lines[0]), **kv(perf_lines[2])}
-                army = kv(cmd("bloodfeud bridge army status", quiet=True))
-                row = {"mobs": spawned, "bands": bands, "mode": mode, **{k2: perf[k2] for k2 in
-                       ("tickP50Ms", "tickP95Ms", "tickMaxMs", "modTickP50Ms", "modTickP95Ms", "longestModTickMs")},
-                       **{k2: army[k2] for k2 in ("alive", "rounds", "orders", "skipped", "queuePeak", "decideMeanMs", "decideMaxMs", "leaderMaxMs",
-                                                  "snapshotMaxMs", "applyMaxMs", "lispLoadMs", "threads")}}
-                rows.append(row)
-                say(" ".join(f"{k2}={v}" for k2, v in row.items()))
-                check_log()
-            cmd("bloodfeud bridge army clear", quiet=True)
-            time.sleep(5)
-    finally:
-        stop()
-    cols = ["mobs", "bands", "mode", "alive", "tickP50Ms", "tickP95Ms", "tickMaxMs", "modTickP50Ms", "modTickP95Ms",
-            "longestModTickMs", "rounds",
-            "orders", "skipped", "queuePeak",
-            "decideMeanMs", "decideMaxMs", "leaderMaxMs", "snapshotMaxMs", "applyMaxMs", "lispLoadMs", "threads"]
-    table = ["\t".join(cols)] + ["\t".join(str(r[c]) for c in cols) for r in rows]
-    write(os.path.join(d, "army.tsv"), "\n".join(table))
-    print("\n".join(table))
-    # The C0.3 gate, as the user accepted it (DECISIONS.md, D-34): with 300 mobs or more under the war room, the p95 of
-    # the mod's part of the server thread stays under 5 ms a tick, and the decisions come back within the second they
-    # were made for. The worst tick is reported beside it.
-    gate = [r for r in rows if r["mobs"] >= 300 and r["mode"] != "off"]
-    ok = bool(gate) and all(float(r["modTickP95Ms"]) < 5 and float(r["decideMaxMs"]) < 1000 and int(r["rounds"]) > 0 for r in gate)
-    verdict = "C0.3: " + ("PASS" if ok else "FAIL") + " (p95 of the mod's part of the tick < 5 ms and decisions < 1 s, at 300+ mobs)"
-    worst = max((float(r["longestModTickMs"]) for r in gate), default=0)
-    p95 = max((float(r["modTickP95Ms"]) for r in gate), default=0)
-    verdict += f"; worst mod tick {worst:.1f} ms, worst mod p95 {p95:.2f} ms"
-    write(os.path.join(d, "verdict.txt"), verdict)
-    say(verdict + "; saved in " + d)
-
-
 def mine_rows():
     """`bloodfeud bridge mine` as (head, {pack id prefix: row})."""
     lines = cmd("bloodfeud bridge mine", quiet=True).splitlines()
@@ -1260,8 +1197,8 @@ def scenario_lang(args):
 
 
 def prod_check(loader, keep=False):
-    """C0.1 against the real thing: a dedicated server installed from the loader's own installer, with the mod's
-    built jar in mods/ exactly as a player installs it (nested Kawa runtime included), the probe run over RCON.
+    """Against the real thing: a dedicated server installed from the loader's own installer, with the mod's
+    built jar in mods/ exactly as a player installs it, checked over RCON.
     Uses mods/bloodfeud/<loader>/run-prod/ (git-ignored)."""
     import shutil
     import urllib.request
@@ -1322,7 +1259,7 @@ def prod_check(loader, keep=False):
                 raise BridgeError(f"the {loader} server didn't start (log: {log_path})")
             time.sleep(2)
         say(f"{loader} server ready after {time.time() - t0:.0f} s")
-        for c in ("bloodfeud bridge lisp", "bloodfeud bridge lisp", "bloodfeud bridge status", "bloodfeud bridge form",
+        for c in ("bloodfeud bridge status", "bloodfeud bridge form",
                   "bloodfeud bridge pack rotten 200 200 2 6", "bloodfeud bridge lang pt_pt"):
             r = Rcon(password)  # one connection per command: NeoForge's RCON closes a reused one
             try:
@@ -1334,19 +1271,15 @@ def prod_check(loader, keep=False):
         traces = [t for t in stacktraces(read_lines(log_path)) if t[2]]
         if traces:
             raise BridgeError("stack trace through the mod: " + traces[0][0])
-        if "aot=true" not in results[0]:
-            raise BridgeError("the Lisp probe didn't run from classes compiled into the mod: " + results[0])
-        if "doctrine same=true" not in results[0]:
-            raise BridgeError("the symbolic doctrine in the jar didn't match the Java one: " + results[0])
-        form = kv(results[3])
+        form = kv(results[1])
         want = {"packZombieTurning": "false", "packSkeletonTurning": "false", "wildZombieTurning": "true", "wildSkeletonTurning": "true"}
         if any(form.get(k) != v for k, v in want.items()):
-            raise BridgeError("the feud's mobs don't keep their form in the jar (D-39): " + results[3])
-        say(f"C0.1 on a real {loader} server: PASS ({jar})")
+            raise BridgeError("the feud's mobs don't keep their form in the jar (D-39): " + results[1])
+        say(f"real {loader} server started with {jar}")
         say(f"D-39 on a real {loader} server: PASS (the feud's zombie and skeleton refuse to turn, wild ones turn)")
-        bare, english = lang_problems(results[5])
-        if "Clã" not in results[5] or bare or english:
-            raise BridgeError(f"the jar doesn't speak Portuguese (bare keys {bare}, English {english}): " + results[5])
+        bare, english = lang_problems(results[3])
+        if "Clã" not in results[3] or bare or english:
+            raise BridgeError(f"the jar doesn't speak Portuguese (bare keys {bare}, English {english}): " + results[3])
         say(f"Portuguese on a real {loader} server: PASS (the jar's language tables are there and complete)")
     finally:
         try:
@@ -1385,14 +1318,13 @@ def main(argv):
     pc = sub.add_parser("prod-check", help="C0.1 on real Fabric/NeoForge servers with the built jar")
     pc.add_argument("loader", choices=["fabric", "neoforge"])
     sc = sub.add_parser("scenario")
-    sc.add_argument("name", choices=["base", "terrain", "restart", "showcase", "army", "mine", "lang", "territory", "sites"])
+    sc.add_argument("name", choices=["base", "terrain", "restart", "showcase", "mine", "lang", "territory", "sites"])
     sc.add_argument("--seed", type=int, default=20261129)
     sc.add_argument("--packs", type=int, default=None)
     sc.add_argument("--nights", type=int, default=10)
     sc.add_argument("--timeout", type=int, default=600)
     sc.add_argument("--min-done", type=int, default=20)
-    sc.add_argument("--sizes", default="100,300,600", help="army: how many mobs, comma-separated")
-    sc.add_argument("--window", type=int, default=20, help="army: seconds measured per mode")
+    sc.add_argument("--window", type=int, default=20, help="seconds measured per perf window")
     sc.add_argument("--day", type=int, default=45, help="sites: seconds of day after each night")
     sc.add_argument("--settle", type=int, default=480, help="mine: seconds to wait for every pack to send miners")
     sc.add_argument("--world-name", dest="world_name", default="Blood Feud - guerra dos clas", help="showcase: the world's name and folder")
@@ -1416,9 +1348,9 @@ def main(argv):
             prod_check(a.loader)
         elif a.what == "scenario":
             if a.packs is None:
-                a.packs = {"base": 12, "terrain": 60, "restart": 1, "showcase": 12, "army": 0, "mine": 20, "lang": 12, "territory": 12, "sites": 10}[a.name]
+                a.packs = {"base": 12, "terrain": 60, "restart": 1, "showcase": 12, "mine": 20, "lang": 12, "territory": 12, "sites": 10}[a.name]
             {"base": scenario_base, "terrain": scenario_terrain, "restart": scenario_restart,
-             "showcase": scenario_showcase, "army": scenario_army, "mine": scenario_mine, "lang": scenario_lang,
+             "showcase": scenario_showcase, "mine": scenario_mine, "lang": scenario_lang,
              "territory": scenario_territory, "sites": scenario_sites}[a.name](a)
     except BridgeError as e:
         say("FAILED: " + str(e))

@@ -2,8 +2,8 @@
 
 # Blood Feud
 
-Mobs that remember you. Kill a few zombies while their friends watch and one of them walks away with a name, a
-grudge and a level. Leave it alone and it gathers others of its kind into a pack, with a home, a color and a Boss.
+Mobs that remember you. Fight a zombie that hits back and lives, and it walks away with a name, a grudge and a
+level. Leave it alone and it gathers others of its kind into a pack, with a home, a color and a Boss.
 Packs grow every night, fight the packs next to them, and the strongest swallow their own kind and crown a King.
 
 Everything grows out of your fights. Nothing is planned ahead: every part of a big world grows its own packs and
@@ -11,8 +11,9 @@ rivalries around the places where players fight.
 
 ## How a nobody becomes somebody
 
-- **It saw you kill its friends.** A mob that watches you kill three of its kind (within 16 blocks) and lives
-  through the fight walks off as a named **Brute**: "You killed my brothers. I'm still here."
+- **It stood its ground.** A mob that lands three hits on you, takes a hit from you, and is still standing 10 seconds
+  later walks off as a named **Brute**: "You hit hard. Not hard enough." Only its own fight counts: killing other
+  mobs near it changes nothing about it.
 - **It killed you.** The mob that kills you becomes a Brute on the spot, and you are its **Nemesis**. A Brute that
   kills you again gets stronger.
 - **It got away.** A Brute you run from gets stronger for driving you off.
@@ -143,8 +144,28 @@ Ruins, the crumbling of abandoned settlements, and banner changes still happen o
 Settings in `config/bloodfeud.properties`: `campBlocksPerMinute` (each builder's pace, default 60),
 `retreatMinDistance` and `retreatMaxDistance` (how far a new pack withdraws from the fight, default 150 and 400),
 `patrolRange` (default 500), `patrolChancePercent` (default 20), `risenLeaveSeconds` (default 20) and
-`risenRestSeconds` (how long a risen Brute stays away, default 300). Turn automatic
+`risenRestSeconds` (how long a risen Brute stays away, default 300). `showTitles=false` keeps a Brute's name off the
+middle of the screen when it finds you or falls, and says the same in chat. Turn automatic
 pack settlements off or back on anytime with `buildCamps=false` or `/bloodfeud camps off` and `/bloodfeud camps on`.
+
+## Sieges (off unless you turn them on)
+
+Out of the box, Blood Feud never touches what you built: a wall keeps a pack out. Set `sieges=true` in
+`config/bloodfeud.properties` and that changes.
+
+- **They break in.** A Brute or a pack mob that is after you and can't reach you stops at the wall for a second, then
+  breaks the block in its way, with the cracks and sounds of someone digging, and comes through. It cuts a doorway on
+  the level, steps up to a player above it and down to one below.
+- **A wall doesn't hide you.** In the plain game a mob forgets you three seconds after it loses sight of you. With
+  sieges on, what a pack sent out is after the nearest player within 24 blocks, seen or not.
+- **Stronger packs break harder things.** A lone Brute or a camp's pack gets through wood, dirt, glass,
+  stone and bricks; an Outpost's through deepslate and end stone too; a Stronghold's through iron doors, iron bars and
+  metal blocks; a Town's through anything short of obsidian. Obsidian always holds.
+- **Stronger packs send more.** A patrol brings two more grunts for every step its pack's settlement has grown, and
+  from a Stronghold up a creeper comes with it and blows itself up at your wall.
+- **What they leave alone.** A broken block drops as if you had mined it. They never break a chest, furnace, bed, sign
+  or anything else that holds something (a creeper's blast is still a blast). With the `mobGriefing` game rule off
+  nothing is broken and no creeper comes.
 
 ## Relics
 
