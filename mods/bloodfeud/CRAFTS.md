@@ -59,6 +59,16 @@ them, and remembers who did it. Choices behind it: DECISIONS.md, D-49.
   tier better armed with a forge.
 - **Seen in the Ledger:** the map marks the halls; the pack's mind says what it has and makes.
 
+## As built (D-50)
+
+- **Clear of the settlement.** No worksite or hall stands within 32 blocks of the settlement's middle (a town's 29,
+  and a margin), so a settlement growing never builds over one; land worksites start from the second ring of chunks,
+  halls go in the third.
+- **Keepers.** A hall's keeper carries nothing; it is there to be seen at work. The lookout goes straight up its
+  tower from the foot of the ladder.
+- **Measured** on a real server (10 outposts, 5 nights): 29 halls standing, grunts in their pack's armour, the mod's
+  part of the tick at 1.24 ms (p95).
+
 ## Acceptance criteria
 
 - **AC-49 Leather and wool (engine).** Pens with cows give leather, with sheep wool; both conserve like the other
