@@ -833,6 +833,23 @@ falta (sem o fator 0,6 por cada obra do mesmo tipo, os pastos quase não apareci
 cuidaram das culturas, não colheram (a colheita está provada no teste, com culturas maduras). No NeoForge, os testes
 unitários passam e o mixin usa os nomes do próprio jogo, mas só o Fabric foi corrido com um jogador a partir blocos.
 
+## Ofícios (CRAFTS.md)
+
+### D-49 Forja, celeiro, curtume e tear, e torres, com couro e lã
+
+(a) Terceira parte antes das Vendetas e da sala de guerra: o que o clã faz com a terra e as reservas que tem.
+(b) Escolhas do utilizador: entram os **quatro ofícios** (forja, celeiro e armazém, curtume e tecelagem, muralhas e
+torres); **couro e lã são recursos novos** (sétimo e oitavo), dados pelos pastos; os ofícios constroem-se **como obras
+no território**, perto da povoação, com blocos reais; os jogadores podem **roubá-los e destruí-los**, como as obras.
+O desenho e os critérios (AC-49 a AC-55) estão no CRAFTS.md. (c) Os ofícios são obras de quatro tipos novos: herdam o
+que as obras já sabem (construção, estado, roubo, estragos, reparação, mudança de dono, gravação), por isso o trabalho
+novo é o que fazem. O efeito militar entra na força do clã (incursões) e vê-se nos capangas (o equipamento com que
+saem), não em números escondidos. As "muralhas" ficam como torres de vigia em chunks junto à povoação: uma muralha à
+volta do acampamento pediria mexer no construtor da povoação (código do dono), e o utilizador escolheu obras no
+território. (d) Sem obras (território desligado), não há couro, lã nem ofícios, e a força dos clãs fica igual
+(INV-3, teste de equivalência com o motor antigo). Rejeitado por agora: o ofício de cerco (máquinas para as
+incursões), porque toca nos cercos do dono e nas Vendetas, que esperam a resposta dele (pirut/mc-mods#112).
+
 ## Ambiguidades do blueprint
 
 | ID | Estado | Resolução |
