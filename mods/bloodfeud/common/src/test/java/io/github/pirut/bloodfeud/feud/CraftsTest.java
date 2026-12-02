@@ -69,7 +69,7 @@ class CraftsTest {
                 count.merge(w.kind, 1, Integer::sum);
                 int cx = Territory.cx(w.cell), cz = Territory.cz(w.cell);
                 int ring = Math.max(Math.abs(cx - hx), Math.abs(cz - hz));
-                assertTrue(ring >= 2 && ring <= 3, "near the settlement, clear of it: " + w.kind + " " + ring);
+                assertEquals(3, ring, "near the settlement, clear of it: " + w.kind);
                 out.add(w.kind + "@" + w.cell);
             }
             for (Worksite.Kind k : count.keySet()) assertTrue(count.get(k) <= Feud.maxHalls(p, k), k + ": " + count.get(k));

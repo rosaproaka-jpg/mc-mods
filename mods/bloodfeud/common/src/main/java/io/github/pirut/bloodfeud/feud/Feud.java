@@ -1918,7 +1918,8 @@ public final class Feud {
         for (long cell : p.cells) {
             int cx = io.github.pirut.bloodfeud.feud.territory.Territory.cx(cell), cz = io.github.pirut.bloodfeud.feud.territory.Territory.cz(cell);
             int ring = Math.max(Math.abs(cx - hx), Math.abs(cz - hz));
-            if (cell == home || used.contains(cell) || none.contains(cell) || ring < 2 || ring > 3) continue; // clear of the settlement
+            // three chunks out: a town reaches 29 blocks from its middle, so nearer chunks seldom have room (D-50)
+            if (cell == home || used.contains(cell) || none.contains(cell) || ring != 3) continue;
             double d = Math.hypot(cx - hx, cz - hz);
             if (d < bestD - 1e-12 || (Math.abs(d - bestD) <= 1e-12 && cell < bestCell)) {
                 bestD = d;

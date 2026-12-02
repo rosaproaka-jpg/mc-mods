@@ -25,9 +25,8 @@ them, and remembers who did it. Choices behind it: DECISIONS.md, D-49.
 - **Craft halls are worksites** of four new kinds (`Worksite.Kind`, appended): `GRANARY`, `TANNERY`, `FORGE`, `TOWER`.
   They share everything worksites have (being built, condition, stock, robbery, wrecks, repair, going with their
   chunk, saving), with three differences:
-  - **Where:** on a chunk of the pack's own ground two or three chunks from its settlement, nearest first (the
-    settlement itself grows over the chunks round home, up to a town's 29 blocks); no land suits them more than
-    another.
+  - **Where:** on a chunk of the pack's own ground three chunks from its settlement, nearest first (the settlement
+    itself grows over the chunks round home, up to a town's 29 blocks); no land suits them more than another.
   - **When:** each needs a settlement level and its cost: granary from a camp; tannery and forge from an outpost;
     towers from an outpost (2) and a stronghold (4). One hall of each kind, towers aside.
   - **Counted apart** from farms, pens, fisheries and lumber camps: halls don't take a worksite's place.
