@@ -53,6 +53,16 @@ others can tax or rob. Choices behind it: DECISIONS.md, D-51.
   caravan is broken: its mules stay, tamed and ownerless, their chests yours. Killing a mule drops its chest.
 - **Seen in the Ledger:** caravans on the map, on their route; the pack's mind says what it is buying and at what rate.
 
+### As built (D-52)
+
+- **The price** is the geometric mean of what each side would accept, leaning to the greedier side's end: a plain
+  midpoint sat at the buyer's end whenever one side lacked a resource and the other had plenty.
+- **Mules** are made with their chest already on (as the game loads a chested mule), on safe ground near the caravan's
+  spot, never inside the camp it is leaving.
+- **Pace:** 90 blocks a minute out of sight; in sight, the escort walks on to the next waypoint at once.
+- **Measured** on a real server: caravans seen on the road with mules and escort, one home with its goods, all kept
+  across a restart; the mod's part of the tick at 0.88 ms (p95).
+
 ## R2: routes, roads and tolls (after R1)
 
 - Routes used often become roads, cheaper to cross, drawn on the land as trails of real blocks over natural ground.
