@@ -881,7 +881,20 @@ criativo, como as patrulhas.
 clãs, e misturá-la com as incursões mudaria as decisões antigas, contra o INV-3); bandos vindos a pé desde o
 acampamento (mais fiel, mas o caminho de centenas de blocos por terreno descarregado é frágil; fica para a sala de
 guerra); estandartes em todos os acampamentos, mesmo não construídos (sem onde os pôr com segurança).
-(e) **Medido.** RESULTS_PLACEHOLDER
+(e) **Medido.** **Motor:** `VendettaTest` (8 testes) passa: nenhuma vendeta em 20 noites sem ofensa; pelo menos
+uma noite de aviso e nada sai do clã enquanto se reúne; o bando sai dos números uma vez, os mortos não voltam e os vivos
+sim; mesma semente, mesmas vendetas; desligadas, nenhuma e as em curso acabam; um clã cauteloso desfeito pede tréguas;
+sem encontrar o jogador, desiste; um clã com medo do jogador deixa-o em paz. **Jogo:** o GameTest
+`aWarbandHuntsAndComesHome` passa: 6 capangas a menos de 40 blocos do jogador, numa saída do clã; 2 mortos contam como
+perda da vendeta e não outra vez para o clã; quando o jogador sai, voltam 4 e nenhum bloco à volta mudou (cercos
+desligados). **Servidor real** (cenário `vendetta`, 6 acampamentos com observadores): 0 vendetas em 2 noites sem
+ofensa; ofendidos, os 6 juram, com 1 a 2 noites de aviso e 12 estandartes em 6 de 6 acampamentos; iguais depois de um
+reinício real; sem jogador, desistem ao fim de 3 noites de marcha (GAVE_UP 6) e os 12 estandartes são retirados; a parte
+do mod no tick fica em 0,95 ms de p95. Na primeira corrida só 1 de 6 acampamentos teve onde pôr estandartes (os cantos
+caíam sobre as tendas); passaram a procurar chão livre logo fora do acampamento, em 8 direções. **Testes:** Fabric 259
+e NeoForge 158 testes unitários passam; os 12 GameTests passam, com a ressalva de que `worksitesAreBuiltAndMended` e
+`workersWorkTheLand` falham às vezes conforme o terreno onde o teste calha, também no `main` sem estas alterações (1 em
+3 corridas), o que fica por corrigir à parte.
 
 ## Ambiguidades do blueprint
 

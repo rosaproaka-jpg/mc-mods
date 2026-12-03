@@ -115,7 +115,7 @@ dead ("kin"), its wrecked camp ("camp"), its wrecked works ("work"), what was st
 
 **Warning and gathering.** It gathers for `clamp(round(1 + 2 × caution − aggression), 1, 3)` nights: the bold set out
 after one, the wary after three. The player is told at once if online, or as soon as they log in, with the cause and
-the nights left, with a war horn; two red banners go up at the corners of its camp (only a built camp, only with
+the nights left, with a war horn; two red banners go up on open ground just outside its camp (only a built camp, only with
 camps on), and the chronicle has it.
 
 **The warband.** The night it marches, `max(2, ceil(0.6 × grunts))` of its grunts leave its numbers (`vendettaShare`,
