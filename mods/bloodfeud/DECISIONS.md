@@ -880,6 +880,22 @@ incursões), porque toca nos cercos do dono e nas Vendetas, que esperam a respos
 (culturas ainda verdes, nenhuma serração nem pescaria de pé); as entregas (20) e os animais (27) mostram trabalho. Um
 tick dos trabalhadores chegou a 17,7 ms uma vez, fora da janela medida; fica para ver.
 
+## Comércio (TRADE.md)
+
+### D-51 Caravanas, preços pela falta, e depois rotas e estradas
+
+(a) O comércio era uma troca instantânea e invisível de 3 por 3 (D-8). Com oito recursos repartidos pela terra, obras e
+ofícios, o utilizador quer explorá-lo a sério. (b) Escolhas do utilizador: seguir a recomendação, **caravanas e preços
+primeiro**, depois **rotas, estradas e portagens**, depois **o jogador como comerciante** (que espera a resposta do
+dono às Vendetas, pirut/mc-mods#112); caravanas de **mulas carregadas com escolta** (matar a escolta deixa as mulas e a
+carga); preços em **troca direta com taxa**, sem moeda; estradas com **blocos reais** só em chão natural. O desenho e os
+critérios (AC-56 a AC-60) estão no TRADE.md. (c) O estratega continua a decidir quem troca o quê com quem; as condições
+(a taxa) acertam-se no motor, ao executar, entre o que cada lado aceitaria, mais perto do lado mais ganancioso: o
+contrato do estratega não muda e os testes de equivalência continuam a valer. A caravana é estado do motor, como a
+frente dos mineiros: anda fora de vista ao passo de quem caminha, e o jogo só a mostra (e a move) quando há quem veja.
+Fecha o A15 (intercetar caravanas). (d) Rejeitado: moeda (esmeraldas), por ser um recurso novo sem uso próprio e mais
+uma reafinação; caravanas que só existem à vista (um clã que ninguém vê teria comércio instantâneo, outro não).
+
 ## Ambiguidades do blueprint
 
 | ID | Estado | Resolução |
