@@ -167,6 +167,15 @@ Out of the box, Blood Feud never touches what you built: a wall keeps a pack out
   or anything else that holds something (a creeper's blast is still a blast). With the `mobGriefing` game rule off
   nothing is broken and no creeper comes.
 
+## Vendettas
+
+Wrong a pack enough (kill its Brutes, wreck its camp or its works, rob it) and it may swear a **vendetta** on you. It
+says so: you get a message with a war horn, and red war banners go up at its camp. For one to three nights it gathers
+(the bold set out sooner, the wary later); then its warband, its grunts and its allies', comes for you at night, from
+the direction of its home, with a Brute at its head if one is free. Every grunt you kill is one the pack has lost for
+good. If the warband kills you, the pack gains fame; if you break it, a wary pack may want a truce; if it never finds
+you, it goes home after three nights. It breaks no blocks unless sieges are on. `vendettas=false` turns them off.
+
 ## Relics
 
 Kill a Boss, a King or a Brute of level 10 or more and it drops its **relic**: a weapon named after it ("Vosk's

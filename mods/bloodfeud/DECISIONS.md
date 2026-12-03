@@ -60,6 +60,13 @@ laboratório: valem pela forma, não pelo milissegundo.
 | AC-46 | GameTest `playersRobAndWreckWorksites` e `worksitesAreBuiltAndMended` | passa: colher uma cultura madura rouba, partir uma vedação estraga, os Brutos lembram-se; o estrago é visto e reparado |
 | AC-47 | cenário `sites` | passa: p95 do mod 0,54 a 1,2 ms com obras, trabalhadores, marcos e mineiros; a parte das obras 0,17 a 0,37 ms (D-48) |
 | AC-48 | `WorksCalibrationTest` | passa: 41 clãs, 7,2 capangas, nível 1,56 contra 35, 5,8 e 1,58 sem obras (D-47) |
+| AC-61 | `VendettaTest`, cenário `vendetta` | passa: nenhuma vendeta sem um ato do jogador, no motor (20 noites) e num servidor real |
+| AC-62 | `VendettaTest`, cenário `vendetta` | passa: pelo menos uma noite de aviso; nada sai do clã enquanto se reúne; estandartes erguidos |
+| AC-63 | `VendettaTest`, GameTest `aWarbandHuntsAndComesHome` | passa: o bando sai dos números uma vez; os mortos não voltam, os vivos sim |
+| AC-64 | `VendettaTest` | passa: mesma semente, mesmas vendetas (com um aliado) |
+| AC-65 | `VendettaTest` | passa: `vendettas=false` não jura nenhuma e acaba as que estão em curso, com os capangas em casa |
+| AC-66 | `VendettaTest` | passa: desfeito, um clã cauteloso pede tréguas e não jura outra enquanto duram |
+| AC-67 | GameTest `aWarbandHuntsAndComesHome` | passa: o bando é uma saída (os cercos aplicam-se só com `sieges=true`); com os cercos desligados, nenhum bloco muda |
 
 Correr: `./gradlew :bloodfeud:neoforge:test :bloodfeud:fabric:test`. O laboratório corre à mão com
 `StrategyLab packs noites semente on|off [raio] [uniform|varied]` (classe de teste em `common/src/test`).
@@ -832,6 +839,49 @@ falta (sem o fator 0,6 por cada obra do mesmo tipo, os pastos quase não apareci
 (d) Por fazer: as culturas acabadas de plantar levam dias de jogo a amadurecer, por isso no cenário os agricultores só
 cuidaram das culturas, não colheram (a colheita está provada no teste, com culturas maduras). No NeoForge, os testes
 unitários passam e o mixin usa os nomes do próprio jogo, mas só o Fabric foi corrido com um jogador a partir blocos.
+
+### D-53 O dono aceita as Vendetas; a sala de guerra fica em Java; pedidos de merge pequenos
+
+(a) A proposta das Vendetas e da sala de guerra (VENDETTAS.md) foi enviada ao dono como a issue pirut/mc-mods#112.
+(b) Resposta do dono (pirut, 2026-12-03), por palavras nossas: as **Vendetas encaixam** no rumo do Blood Feud, ao lado
+das patrulhas e dos cercos, com os critérios propostos (nenhuma vendeta sem um ato do jogador, pelo menos uma noite de
+aviso, `vendettas=false` não muda nada); a **sala de guerra fica em Java**, não em Kawa, para haver uma só língua e
+nenhum runtime extra no jar, mas a doutrina pode continuar a ser dados simples e legíveis; o bando de uma vendeta **só
+parte blocos com `sieges=true`** e mob griefing ligado, pelas regras dos cercos de hoje; a **ordem do trabalho** fica
+connosco (Vendetas primeiro, com a IA normal dos mobs, parece-lhe sensato); e pede **cada parte no seu pedido de merge,
+razoavelmente pequeno**, como a divisão dos #95 a #100. (c) **Mudança de decisão:** o D-35 a D-37 tinham fixado o Kawa
+como fundação da sala de guerra; passa a ser Java. O protótipo em Kawa fica no histórico do nosso ramo (83ff378) como
+prova de viabilidade; o C0 mostrou que o Java é 3 a 17 vezes mais rápido que o Kawa na mesma doutrina, por isso o
+portão de desempenho fica com folga. (d) Para os próximos pedidos ao dono: um por parte (ofícios; comércio por
+caravanas; depois as Vendetas), sobre o `main` dele.
+
+### D-54 As Vendetas, feitas (V1)
+
+(a) **Tensão.** Até aqui um clã só fazia mal a um jogador por acaso (uma patrulha que o encontra). O dono aceitou as
+Vendetas (D-53) com três condições: nenhuma sem um ato do jogador, pelo menos uma noite de aviso, e nenhum bloco partido
+sem `sieges=true`. Faltava decidir como pesa a decisão, quem vai no bando, como se conta e como acaba.
+(b) **Escolha.** No motor (`Feud.vendettaNight`, depois da fase estratégica): um clã acordado, com povoação e pelo menos
+dois capangas, pesa `rancor × (0,5 + agressão) + 0,3 × ambição − (0,4 + cautela) × max(ameaça, medo)` para cada jogador
+perto com rancor de pelo menos 0,6, e jura vendeta ao de maior peso se passar 0,9. Reúne-se 1 a 3 noites (os ousados
+menos, os cautelosos mais), com estandartes vermelhos no acampamento e aviso ao jogador. Ao partir, os seus capangas
+(60%, pelo menos 2) e os dos aliados (jurados ou do mesmo Rei, pela confiança) **saem dos números dos clãs** e ficam na
+vendeta até acabar. No jogo (`game/Vendettas`), à noite, o bando aparece a 22 a 30 blocos do jogador como uma
+**saída (outing)** do clã, igual a uma patrulha, por isso os cercos do dono aplicam-se a ele só com `sieges=true` e mob
+griefing ligado. Um capanga do bando morto é perda da vendeta, nunca descontado outra vez ao clã. Acaba quando mata o
+jogador (vitória: fama), quando fica sem ninguém, quando o jogador sai, de dia ou ao fim de cinco minutos; o que resta
+volta a casa. Desfeito (30% ou menos voltam), um clã cauteloso ou com medo pede tréguas de 10 noites. Sem encontrar o
+jogador, desiste ao fim de 3 noites de marcha. Depois, 5 noites de descanso antes de outra ao mesmo jogador. Chave
+`vendettas` (ligada por omissão); desligada, nenhum clã jura e as que estão em curso acabam, com os capangas em casa.
+(c) **Porquê.** O peso usa só o que o clã já sente e é (rancor, carácter, medo do jogador), por isso a vendeta explica-se
+pela história e é determinista. Tirar o bando dos números do clã torna as perdas reais e as contas certas (o que sai é
+o que volta ou o que morreu). Usar as saídas e os sítios das patrulhas reaproveita as regras do dono em vez de criar
+outras, e garante que sem cercos nada é partido. O bando só aparece de noite, perto, e com o jogador fora do modo
+criativo, como as patrulhas.
+(d) **Alternativas.** Uma ação nova no `Strategist` (descartada por agora: a vendeta é contra um jogador, não entre
+clãs, e misturá-la com as incursões mudaria as decisões antigas, contra o INV-3); bandos vindos a pé desde o
+acampamento (mais fiel, mas o caminho de centenas de blocos por terreno descarregado é frágil; fica para a sala de
+guerra); estandartes em todos os acampamentos, mesmo não construídos (sem onde os pôr com segurança).
+(e) **Medido.** RESULTS_PLACEHOLDER
 
 ## Ambiguidades do blueprint
 

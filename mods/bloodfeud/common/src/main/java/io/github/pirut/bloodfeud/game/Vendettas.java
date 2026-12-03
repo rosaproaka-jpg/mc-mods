@@ -267,6 +267,62 @@ final class Vendettas {
         live.data().changed();
     }
 
+    // ---------------------------------------------------------------- the bridge (tools/bridge)
+
+    /** Each vendetta, and whether its banners stand. */
+    List<String> report() {
+        Feud f = live.data().feud;
+        List<String> out = new ArrayList<>();
+        int up = 0, raised = 0;
+        List<String> rows = new ArrayList<>();
+        for (Vendetta v : f.vendettas.values()) {
+            Pack pk = f.pack(v.pack);
+            ServerLevel level = pk == null ? null : live.level(pk.dimension);
+            int standing = 0;
+            for (long l : v.banners) {
+                BlockPos at = BlockPos.of(l);
+                if (level != null && level.hasChunk(at.getX() >> 4, at.getZ() >> 4) && level.getBlockState(at).is(BlockTags.BANNERS)) standing++;
+            }
+            up += standing;
+            raised += v.banners.length;
+            rows.add("vendetta id=" + v.id + " pack=" + v.pack.toString().substring(0, 8) + " player=" + f.playerNames.getOrDefault(v.player, "?")
+                    + " state=" + v.state + " cause=" + v.cause + " declared=" + v.declaredNight + " march=" + v.marchNight
+                    + " waited=" + v.waited + " committed=" + v.grunts() + " fallen=" + v.fallen + " out=" + bands.containsKey(v.id)
+                    + " banners=" + standing + "/" + v.banners.length + " outcome=" + (v.outcome == null ? "-" : v.outcome)
+                    + " packGrunts=" + (pk == null ? "-" : pk.grunts) + " at=" + (v.banners.length == 0 ? "-"
+                    : java.util.Arrays.stream(v.banners).mapToObj(l -> BlockPos.of(l).getX() + "," + BlockPos.of(l).getY() + ","
+                    + BlockPos.of(l).getZ()).collect(java.util.stream.Collectors.joining(";"))));
+        }
+        out.add("vendettas n=" + f.vendettas.size() + " bands=" + bands.size() + " bannersUp=" + up + "/" + raised
+                + " rest=" + f.vendettaRest.size() + " on=" + f.vendettasOn);
+        out.addAll(rows);
+        return out;
+    }
+
+    /** Every pack a watcher keeps awake is wronged by the nearest one, as much as it can be (to see vendettas sworn). */
+    List<String> wrong(List<Feud.PlayerSpot> watchers) {
+        Feud f = live.data().feud;
+        int n = 0;
+        for (Pack pk : f.packs.values()) {
+            Feud.PlayerSpot best = null;
+            double d = Double.MAX_VALUE;
+            for (Feud.PlayerSpot s : watchers) {
+                double e = pk.distanceTo(s.dimension(), s.x(), s.z());
+                if (e < d) {
+                    d = e;
+                    best = s;
+                }
+            }
+            if (best == null || d > Feud.AWAKE_RANGE) continue;
+            f.playerNames.put(best.id(), "watcher-" + best.id().getLeastSignificantBits());
+            f.playerTie(pk, best.id()).grudge = io.github.pirut.bloodfeud.feud.strategy.Tie.MAX_GRUDGE;
+            f.profile(pk).aggression = Math.max(f.profile(pk).aggression, 0.7);
+            n++;
+        }
+        live.data().changed();
+        return List.of("wronged packs=" + n);
+    }
+
     void clear() {
         bands.clear();
         byMember.clear();

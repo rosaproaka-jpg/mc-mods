@@ -1142,6 +1142,132 @@ def scenario_sites(args):
     say("saved in " + d)
 
 
+def vendetta_rows():
+    out = cmd("bloodfeud bridge vendettas", quiet=True).splitlines()
+    head = kv(out[0]) if out else {}
+    return head, [kv(l) for l in out[1:] if l.startswith("vendetta id=")]
+
+
+def scenario_vendetta(args):
+    """VENDETTAS.md on a real server: built camps by watchers swear no vendetta on their own (AC-61); wronged, they
+    swear one with at least a night's warning and raise war banners at their camps (AC-62); a real stop and start keeps
+    them, banners and all; no player comes, so their warbands give up after their nights on the march and go home, and
+    the banners come down (AC-63); and what it costs a tick. The warband in the world is the GameTest's."""
+    d = out_dir("vendetta")
+    log = []
+    camps = []
+    no_watchdog = {"max-tick-time": "-1"}
+    config = {"vendettas": "true", "sieges": "false"}
+    start(world="vendetta", seed=args.seed, fresh=True, strategy="on", props=no_watchdog, config=config)
+    try:
+        for rule in ("doMobSpawning false", "doDaylightCycle false", "doFireTick false"):
+            cmd("gamerule " + rule, quiet=True)
+        cmd("time set 1000", quiet=True)
+        sx, sz = spawn_point()
+        import math
+        spots = [(sx + int(math.cos(2 * math.pi * i / 12) * (300 + 260 * ring)),
+                  sz + int(math.sin(2 * math.pi * i / 12) * (300 + 260 * ring))) for ring in range(3) for i in range(12)]
+        for x, z in spots:
+            if len(camps) >= args.packs:
+                break
+            cmd(f"forceload add {x - 40} {z - 40} {x + 40} {z + 40}", quiet=True)
+            out = cmd(f"bloodfeud bridge camp illagers {x} {z} camp", quiet=True)
+            if "error=" in out or "id=" not in out:
+                cmd(f"forceload remove {x - 40} {z - 40} {x + 40} {z + 40}", quiet=True)
+                continue
+            camps.append((kv(out)["id"][:8], x, z))
+        log.append(f"camps asked for: {len(camps)} of {args.packs}")
+        cmd("bloodfeud bridge sight watchers", quiet=True)
+        for _, x, z in camps:
+            cmd(f"bloodfeud bridge watch {x} {z}", quiet=True)
+        t0 = time.time()
+        while time.time() - t0 < args.timeout:
+            built = [l for l in cmd("bloodfeud bridge works", quiet=True).splitlines()
+                     if l.startswith("works id=") and int(kv(l)["builtTier"]) >= 1]
+            if len(built) >= len(camps):
+                break
+            time.sleep(3)
+        log.append(f"camps built: {len(built)}")
+        wait_nights(2)
+        head, rows = vendetta_rows()
+        unprovoked = len(rows)
+        log.append(f"two nights unwronged: {unprovoked} vendettas")
+        log.append(cmd("bloodfeud bridge vendettas wrong", quiet=True).strip())
+        wait_nights(1)
+        time.sleep(5)  # banners go up within a second or two
+        head, rows = vendetta_rows()
+        declared = len(rows)
+        warned = all(int(r["march"]) >= int(r["declared"]) + 1 for r in rows)
+        log.append(f"wronged, one night: {declared} vendettas ({head.get('bannersUp')} banners up); "
+                   f"marching nights after declared: {sorted(int(r['march']) - int(r['declared']) for r in rows)}; "
+                   f"causes {sorted({r['cause'] for r in rows})}")
+        write(os.path.join(d, "declared.txt"), cmd("bloodfeud bridge vendettas", quiet=True))
+        before = sorted((r["id"], r["pack"], r["state"], r["at"]) for r in rows)
+        banners_before = head.get("bannersUp")
+        cmd("bloodfeud bridge perf reset", quiet=True)
+        time.sleep(args.window)
+        perf_lines = cmd("bloodfeud bridge perf", quiet=True).splitlines()
+        perf = {**kv(perf_lines[0]), **kv(perf_lines[2])}
+        check_log()
+    finally:
+        stop()
+    start(world="vendetta", seed=args.seed, fresh=False, strategy="on", props=no_watchdog, config=config)
+    try:
+        time.sleep(15)
+        cmd("bloodfeud bridge sight watchers", quiet=True)
+        for _, x, z in camps:
+            cmd(f"bloodfeud bridge watch {x} {z}", quiet=True)
+        head, rows = vendetta_rows()
+        after = sorted((r["id"], r["pack"], r["state"], r["at"]) for r in rows)
+        kept = before == after and head.get("bannersUp") == banners_before
+        log.append(f"after a real restart: {len(rows)} vendettas, the same: {kept} (banners {head.get('bannersUp')})")
+        positions = [p for r in rows if r["at"] != "-" for p in r["at"].split(";")]
+        outcomes = {}
+        marched = set()
+        def each(n):
+            h, rs = vendetta_rows()
+            for r in rs:
+                if r["state"] == "MARCHING":
+                    marched.add(r["id"])
+                    if int(r["committed"]) <= 0:
+                        log.append(f"vendetta {r['id']} marched with no grunts")
+                if r["state"] == "DONE":
+                    outcomes[r["id"]] = r["outcome"]
+            line = f"night {n}: {h.get('n')} vendettas, states {sorted(r['state'] for r in rs)}, banners {h.get('bannersUp')}"
+            log.append(line)
+            say(line)
+        for n in range(1, 12):
+            wait_nights(1)
+            time.sleep(3)
+            each(n)
+            if vendetta_rows()[0].get("n") == "0":
+                break
+        head, rows = vendetta_rows()
+        standing = 0
+        for p in positions:
+            x, y, z = p.split(",")
+            if "passed" in cmd(f"execute if block {x} {y} {z} #minecraft:banners", quiet=True).lower():
+                standing += 1
+        log.append(f"in the end: {head.get('n')} vendettas left, {len(marched)} marched, outcomes seen {sorted(set(outcomes.values()))}; "
+                   f"{standing} of {len(positions)} banners still standing")
+        check_log()
+    finally:
+        stop()
+    verdicts = [
+        f"AC-61: {'PASS' if unprovoked == 0 and declared > 0 else 'FAIL'} ({unprovoked} vendettas unwronged, {declared} once wronged)",
+        f"AC-62: {'PASS' if declared and warned and int(banners_before.split('/')[0]) > 0 else 'FAIL'} "
+        f"(each warned a night or more ahead: {warned}; banners up {banners_before}; kept across a restart: {kept})",
+        f"AC-63: {'PASS' if kept and head.get('n') == '0' and standing == 0 and len(marched) > 0 else 'FAIL'} "
+        f"({len(marched)} marched, all over and forgotten: {head.get('n') == '0'}, banners left {standing} of {len(positions)})",
+        f"AC-47: {'PASS' if float(perf.get('modTickP95Ms', 99)) < 5 else 'FAIL'} (mod p95 {perf.get('modTickP95Ms')} ms, "
+        f"longest mod tick {perf.get('longestModTickMs')} ms)",
+    ]
+    log += verdicts
+    write(os.path.join(d, "verdict.txt"), "\n".join(log))
+    print("\n".join(log))
+    say("saved in " + d)
+
+
 def lang_keys(code):
     """Every key of a language's tables (all parts)."""
     keys = set()
@@ -1318,7 +1444,7 @@ def main(argv):
     pc = sub.add_parser("prod-check", help="C0.1 on real Fabric/NeoForge servers with the built jar")
     pc.add_argument("loader", choices=["fabric", "neoforge"])
     sc = sub.add_parser("scenario")
-    sc.add_argument("name", choices=["base", "terrain", "restart", "showcase", "mine", "lang", "territory", "sites"])
+    sc.add_argument("name", choices=["base", "terrain", "restart", "showcase", "mine", "lang", "territory", "sites", "vendetta"])
     sc.add_argument("--seed", type=int, default=20261129)
     sc.add_argument("--packs", type=int, default=None)
     sc.add_argument("--nights", type=int, default=10)
@@ -1348,10 +1474,10 @@ def main(argv):
             prod_check(a.loader)
         elif a.what == "scenario":
             if a.packs is None:
-                a.packs = {"base": 12, "terrain": 60, "restart": 1, "showcase": 12, "mine": 20, "lang": 12, "territory": 12, "sites": 10}[a.name]
+                a.packs = {"base": 12, "terrain": 60, "restart": 1, "showcase": 12, "mine": 20, "lang": 12, "territory": 12, "sites": 10, "vendetta": 6}[a.name]
             {"base": scenario_base, "terrain": scenario_terrain, "restart": scenario_restart,
              "showcase": scenario_showcase, "mine": scenario_mine, "lang": scenario_lang,
-             "territory": scenario_territory, "sites": scenario_sites}[a.name](a)
+             "territory": scenario_territory, "sites": scenario_sites, "vendetta": scenario_vendetta}[a.name](a)
     except BridgeError as e:
         say("FAILED: " + str(e))
         return 1
