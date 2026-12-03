@@ -297,6 +297,7 @@ final class Caravans {
                     continue; // at the end of the leg: the engine hands over and turns it round
                 }
                 w = wp[s.waypoint];
+                leader.getNavigation().stop(); // on to the next one at once
             } else {
                 // between waypoints: how far along this stretch it is
                 double[] prev = wp[Math.max(0, s.waypoint - 1)];
@@ -306,7 +307,7 @@ final class Caravans {
             }
             if (leader.getNavigation().isDone()) {
                 BlockPos to = surface(level, w[0], w[1]);
-                if (to != null) leader.getNavigation().moveTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5, 0.8);
+                if (to != null) leader.getNavigation().moveTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5, 1.1);
             }
             for (UUID id : s.escort) {
                 if (!(level.getEntity(id) instanceof Mob m) || m == leader || !m.isAlive()) continue;

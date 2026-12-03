@@ -2333,15 +2333,17 @@ public final class Feud {
 
     /**
      * The terms of a deal, {units of give paid, units of take bought}, or null when no price suits both: the rate (units
-     * of give a unit of take costs) lies between the most the buyer would pay and the least the seller would take,
-     * nearer the greedier side's end; the buyer takes a lot, as far as its stores and the seller's go.
+     * of give a unit of take costs) lies between the most the buyer would pay and the least the seller would take
+     * (their geometric mean, leaning to the greedier side's end); the buyer takes a lot, as far as its stores and the seller's go.
      */
     public double[] terms(Pack buyer, Pack seller, int give, int take) {
         double most = unitWorth(buyer.stores, take) / unitWorth(buyer.stores, give);
         double least = unitWorth(seller.stores, take) / unitWorth(seller.stores, give);
         if (most < least) return null;
         double share = Math.max(0.1, Math.min(0.9, 0.5 + 0.5 * (profile(seller).greed - profile(buyer).greed)));
-        double rate = Math.max(0.2, Math.min(5, least + (most - least) * share));
+        // between the two, by ratio: when one side needs it badly and the other hardly at all, the midpoint of the gap
+        // would sit at the buyer's end every time; the geometric one meets them halfway (D-52)
+        double rate = Math.max(0.2, Math.min(5, Math.pow(least, 1 - share) * Math.pow(most, share)));
         double takeAmount = Math.min(tuning.tradeLot, seller.stores[take]);
         double giveAmount = takeAmount * rate;
         if (giveAmount > buyer.stores[give]) {

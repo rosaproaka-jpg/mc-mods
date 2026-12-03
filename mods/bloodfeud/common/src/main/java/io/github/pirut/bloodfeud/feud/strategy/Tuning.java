@@ -150,7 +150,7 @@ public final class Tuning {
     // ---------------------------------------------------------------- trade (TRADE.md)
 
     /** How fast a caravan walks, in blocks a minute of game time (a mob with a mule in tow, at a steady walk). */
-    public double caravanSpeed = 120;
+    public double caravanSpeed = 90;
     /** The most chunks a route search looks at before going straight across. */
     public double routeSearch = 6000;
     /** What a unit beyond what a pack wants is still worth to it, against the first unit it lacks (prices). */
