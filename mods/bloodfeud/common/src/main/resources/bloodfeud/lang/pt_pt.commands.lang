@@ -139,3 +139,7 @@ cmd.all.tier=[{0}]
 cmd.all.tier.built=[{0}, construído]
 cmd.all.boss={0} N{1}
 cmd.all.vassal=, vassalo
+cmd.packs.vendetta.you=ti
+cmd.packs.vendetta.gathering=Jurou vendeta a {0}: está a reunir-se e parte dentro de {2} noites.
+cmd.packs.vendetta.gathering.one=Jurou vendeta a {0}: está a reunir-se e parte amanhã à noite.
+cmd.packs.vendetta.marching=Jurou vendeta a {0}: o seu bando de guerra, com {1} capangas, anda lá fora.

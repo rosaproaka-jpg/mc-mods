@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Vendettas** (VENDETTAS.md; agreed in [#112](https://github.com/pirut/mc-mods/issues/112)). A pack you wronged
+  enough swears a vendetta on you: it warns you, raises war banners at its camp, gathers its grunts and its allies' for
+  one to three nights, then sends a warband after you at night. Its grunts are out of the packs' numbers while it is
+  away: every one you kill is lost to its pack. It breaks no blocks unless `sieges=true`. `vendettas=false` turns them
+  off.
+
 ## 0.1.0-beta.4
 
 - **Pirut Lib is now a separate download.** It is no longer packed inside this mod. Launchers that install from Modrinth or CurseForge add it for you; if you install jars by hand, put [Pirut Lib](https://modrinth.com/mod/pirut-lib) in your mods folder too.

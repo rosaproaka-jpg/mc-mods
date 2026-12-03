@@ -337,3 +337,18 @@ report.site.building={0} (obra a {1}%)
 report.site.damaged={0} (estado: {1}%)
 report.site.why=A construir: {0}, porque {1}.
 factor.rich ground at its border=terra rica na fronteira
+
+# Vendetas (VENDETTAS.md)
+news.vendetta.declared={0|cap} jurou vendeta a {1} {2|por}.
+news.vendetta.ally={0|cap} juntou capangas ao bando {1|de} contra {2}.
+news.vendetta.marched=O bando de guerra {0|de} partiu atrás de {1}, com {2} capangas.
+news.vendetta.won={0|cap} cumpriu a vendeta: {1} tombou.
+news.vendetta.broken={0} desfez o bando de guerra {1|de}. Tombaram {2} dos seus capangas.
+news.vendetta.truce={0|cap} pediu tréguas a {1}.
+news.vendetta.withdrew=O bando de guerra {0|de} recuou diante de {1}.
+news.vendetta.gave_up=O bando de guerra {0|de} nunca encontrou {1} e voltou para casa.
+term.vendetta.cause.kin=mp seus mortos
+term.vendetta.cause.camp=m acampamento destruído
+term.vendetta.cause.work=fp obras destruídas
+term.vendetta.cause.theft=m roubo
+term.vendetta.cause.deeds=mp agravos

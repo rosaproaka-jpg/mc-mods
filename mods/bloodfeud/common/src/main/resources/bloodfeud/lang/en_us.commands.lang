@@ -138,3 +138,7 @@ cmd.all.tier=[{0}]
 cmd.all.tier.built=[{0} built]
 cmd.all.boss={0} L{1}
 cmd.all.vassal=, vassal
+cmd.packs.vendetta.you=you
+cmd.packs.vendetta.gathering=Sworn a vendetta on {0}: gathering, it marches in {2} nights.
+cmd.packs.vendetta.gathering.one=Sworn a vendetta on {0}: gathering, it marches tomorrow night.
+cmd.packs.vendetta.marching=Sworn a vendetta on {0}: its warband of {1} grunts is out.

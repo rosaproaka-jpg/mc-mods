@@ -182,6 +182,14 @@ public final class FeudCommand {
                     .withStyle(ChatFormatting.GRAY));
             p.sendSystemMessage(Component.literal("   " + lang.t("cmd.packs.home",
                     where(p.getX(), p.getZ(), pk.campX(), pk.campZ(), lang), pk.campX(), pk.campZ())).withStyle(ChatFormatting.DARK_GRAY));
+            io.github.pirut.bloodfeud.feud.Vendetta v = f.vendettaOf(pk);
+            if (v != null) {
+                String on = v.player.equals(p.getUUID()) ? lang.t("cmd.packs.vendetta.you") : f.playerNames.getOrDefault(v.player, "?");
+                long nights = Math.max(1, v.marchNight - Math.floorDiv(Live.get(p.getServer()).now(), Feud.DAY));
+                String key = v.state == io.github.pirut.bloodfeud.feud.Vendetta.State.MARCHING ? "cmd.packs.vendetta.marching"
+                        : nights == 1 ? "cmd.packs.vendetta.gathering.one" : "cmd.packs.vendetta.gathering";
+                p.sendSystemMessage(Component.literal("   " + lang.t(key, on, v.grunts(), nights)).withStyle(ChatFormatting.RED));
+            }
         }
         if (unmet > 0 && !near.isEmpty()) {
             p.sendSystemMessage(Component.literal(lang.t(unmet == 1 ? "cmd.packs.unmet.one" : "cmd.packs.unmet.many", unmet))

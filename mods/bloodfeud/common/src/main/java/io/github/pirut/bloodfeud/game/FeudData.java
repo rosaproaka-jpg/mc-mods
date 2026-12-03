@@ -111,7 +111,71 @@ public final class FeudData extends SavedData {
         ListTag given = new ListTag();
         for (UUID u : ledgerGiven) given.add(StringTag.valueOf(u.toString()));
         tag.put("ledgerGiven", given);
+        if (!feud.vendettas.isEmpty() || !feud.vendettaRest.isEmpty()) tag.put("vendettas", saveVendettas(feud));
         return tag;
+    }
+
+    /** Vendettas under way and the packs' rest after one (VENDETTAS.md). Optional: an old save has none. */
+    static CompoundTag saveVendettas(Feud feud) {
+        CompoundTag t = new CompoundTag();
+        t.putLong("next", feud.nextVendetta);
+        ListTag list = new ListTag();
+        for (io.github.pirut.bloodfeud.feud.Vendetta v : feud.vendettas.values()) {
+            CompoundTag c = new CompoundTag();
+            c.putLong("id", v.id);
+            c.putUUID("pack", v.pack);
+            c.putUUID("player", v.player);
+            c.putString("cause", v.cause);
+            c.putLong("declared", v.declaredNight);
+            c.putLong("march", v.marchNight);
+            c.putString("state", v.state.name());
+            c.putInt("waited", v.waited);
+            c.putInt("fallen", v.fallen);
+            if (v.outcome != null) c.putString("outcome", v.outcome.name());
+            c.putBoolean("told", v.told);
+            if (v.banners.length > 0) c.putLongArray("banners", v.banners);
+            ListTag committed = new ListTag();
+            for (Map.Entry<UUID, Integer> e : v.committed.entrySet()) {
+                CompoundTag k = new CompoundTag();
+                k.putUUID("pack", e.getKey());
+                k.putInt("grunts", e.getValue());
+                committed.add(k);
+            }
+            c.put("committed", committed);
+            list.add(c);
+        }
+        t.put("list", list);
+        CompoundTag rest = new CompoundTag();
+        for (Map.Entry<String, Long> e : feud.vendettaRest.entrySet()) rest.putLong(e.getKey(), e.getValue());
+        t.put("rest", rest);
+        return t;
+    }
+
+    static void loadVendettas(CompoundTag t, Feud feud) {
+        feud.nextVendetta = Math.max(1, t.getLong("next"));
+        for (Tag raw : t.getList("list", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) raw;
+            try {
+                io.github.pirut.bloodfeud.feud.Vendetta v = new io.github.pirut.bloodfeud.feud.Vendetta(c.getLong("id"),
+                        c.getUUID("pack"), c.getUUID("player"), c.getString("cause"), c.getLong("declared"), c.getLong("march"));
+                v.state = io.github.pirut.bloodfeud.feud.Vendetta.State.valueOf(c.getString("state"));
+                v.waited = c.getInt("waited");
+                v.fallen = c.getInt("fallen");
+                if (c.contains("outcome")) v.outcome = io.github.pirut.bloodfeud.feud.Vendetta.Outcome.valueOf(c.getString("outcome"));
+                v.told = c.getBoolean("told");
+                v.banners = c.getLongArray("banners");
+                for (Tag k : c.getList("committed", Tag.TAG_COMPOUND)) {
+                    CompoundTag kc = (CompoundTag) k;
+                    v.committed.put(kc.getUUID("pack"), kc.getInt("grunts"));
+                }
+                feud.vendettas.put(v.id, v); // a finished one too, until its banners are down
+                feud.nextVendetta = Math.max(feud.nextVendetta, v.id + 1);
+            } catch (RuntimeException e) {
+                BloodFeud.LOG.warn("Skipped a vendetta that couldn't be read: {}", e.toString());
+            }
+        }
+        CompoundTag rest = t.getCompound("rest");
+        for (String k : rest.getAllKeys()) feud.vendettaRest.put(k, rest.getLong(k));
     }
 
     private CompoundTag saveBrute(Brute b, HolderLookup.Provider registries) {
@@ -708,6 +772,7 @@ public final class FeudData extends SavedData {
             for (io.github.pirut.bloodfeud.feud.Worksite w : p.worksites) next = Math.max(next, w.id + 1);
         }
         f.nextWorksite = next;
+        if (tag.contains("vendettas")) loadVendettas(tag.getCompound("vendettas"), f);
         return d;
     }
 

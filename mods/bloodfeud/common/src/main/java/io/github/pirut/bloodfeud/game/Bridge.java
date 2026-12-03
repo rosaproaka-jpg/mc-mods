@@ -122,6 +122,8 @@ public final class Bridge {
                         }))
                         .then(Commands.literal("who").executes(c -> reply(c, live(c).miners.who()))))
                 .then(Commands.literal("works").executes(c -> reply(c, works(live(c)))))
+                .then(Commands.literal("vendettas").executes(c -> reply(c, live(c).vendettas.report()))
+                        .then(Commands.literal("wrong").executes(c -> reply(c, live(c).vendettas.wrong(live(c).watchers)))))
                 .then(Commands.literal("workers").executes(c -> reply(c, live(c).workers.report())))
                 .then(Commands.literal("caravans").executes(c -> reply(c, live(c).caravans.report()))
                         .then(Commands.literal("fund").executes(c -> {

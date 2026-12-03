@@ -477,6 +477,8 @@ public final class Feud {
         }
         if (strategist != null) strategicPhase(now, players, places);
         else raids(now, players);
+        if (strategist != null && vendettasOn) vendettaNight(now, players);
+        else if (!vendettas.isEmpty()) callOffVendettas(now);
         if (territorial()) territoryNight(players);
         for (Pack p : new ArrayList<>(packs.values())) {
             if (packs.containsKey(p.id) && awake(p, players)) updateSettlement(p);
@@ -1512,6 +1514,237 @@ public final class Feud {
     /** Whether packs hold ground as cells: the strategic layer is on and the game reads the land. */
     public boolean territorial() {
         return strategist != null && ground != null && territoryOn;
+    }
+
+    // ---------------------------------------------------------------- vendettas (VENDETTAS.md)
+
+    /** The {@code vendettas} setting: off, no pack ever declares one (the feud as before). */
+    public boolean vendettasOn = true;
+    /** Vendettas under way, by id. Saved. */
+    public final Map<Long, Vendetta> vendettas = new LinkedHashMap<>();
+    public long nextVendetta = 1;
+    /** No new vendetta of a pack on a player before this night, by "pack/player". Saved. */
+    public final Map<String, Long> vendettaRest = new HashMap<>();
+    /** How the vendettas since the start ended, by outcome (for the bridge and the lab). Not saved. */
+    public final Map<Vendetta.Outcome, Integer> vendettaEnds = new java.util.EnumMap<>(Vendetta.Outcome.class);
+    /** Players' names as the game last saw them, for the chronicles. Not saved. */
+    public final Map<UUID, String> playerNames = new HashMap<>();
+
+    /** The vendetta a pack has under way, or null. */
+    public Vendetta vendettaOf(Pack p) {
+        for (Vendetta v : vendettas.values()) if (v.pack.equals(p.id) && v.state != Vendetta.State.DONE) return v;
+        return null;
+    }
+
+    private String playerName(UUID player) {
+        return playerNames.getOrDefault(player, "?");
+    }
+
+    /** How dangerous a player is to a pack: how many of its own it has seen the player kill (0 to 1). */
+    double threat(Pack p, UUID player) {
+        int kills = 0;
+        for (Brute b : members(p)) {
+            Relation r = b.relations.get(player);
+            if (r != null) kills += r.killedByPlayer;
+        }
+        return Math.min(1, kills / 6.0);
+    }
+
+    /** What the player did that the pack holds against them most, from its Brutes' memories. */
+    String cause(Pack p, UUID player) {
+        String best = "deeds";
+        int rank = 0;
+        for (Brute b : members(p)) {
+            Relation r = b.relations.get(player);
+            if (r == null) continue;
+            if (r.killedByPlayer > 0 && rank < 3) {
+                best = "kin";
+                rank = 3;
+            }
+            for (Memory m : r.memories) {
+                String why = switch (m.kind()) {
+                    case WRECKED_CAMP -> "camp";
+                    case WRECKED_WORKS -> "work";
+                    case ROBBED_WORKS, STOLE -> "theft";
+                    default -> null;
+                };
+                int k = why == null ? 0 : why.equals("theft") ? 1 : 2;
+                if (k > rank) {
+                    rank = k;
+                    best = why;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** What declaring a vendetta on a player weighs for a pack (its grudge and character, less its fear). */
+    double vendettaWeight(Pack p, UUID player) {
+        Tie t = p.playerTies.get(player);
+        if (t == null) return 0;
+        Profile pr = profile(p);
+        return Math.min(Tie.MAX_GRUDGE, t.grudge) * (0.5 + pr.aggression) + 0.3 * pr.ambition
+                - (0.4 + pr.caution) * Math.max(threat(p, player), t.fear);
+    }
+
+    /**
+     * The vendettas' night: those gathered set out (their grunts leave the packs' numbers), those that marched too long
+     * without finding their player give up and come home, and awake packs may declare one on a player near them that
+     * wronged them enough. Deterministic.
+     */
+    private void vendettaNight(long now, List<PlayerSpot> players) {
+        long night = Math.floorDiv(now, DAY);
+        for (Vendetta v : new ArrayList<>(vendettas.values())) {
+            Pack p = pack(v.pack);
+            if (v.state == Vendetta.State.DONE) {
+                if (v.banners.length == 0) vendettas.remove(v.id); // nothing left for the game to take down
+                continue;
+            }
+            if (p == null) {
+                vendettaOver(v, false, now); // its pack is gone: its allies' grunts go home
+                continue;
+            }
+            if (v.state == Vendetta.State.GATHERING && night >= v.marchNight) march(v, p);
+            else if (v.state == Vendetta.State.MARCHING && !v.out && ++v.waited > tuning.vendettaWait) {
+                vendettaOver(v, false, now); // nowhere to be found: home again
+            }
+        }
+        for (Pack p : new ArrayList<>(packs.values())) {
+            Set<UUID> near = new HashSet<>();
+            for (PlayerSpot s : players) if (p.distanceTo(s.dimension(), s.x(), s.z()) <= AWAKE_RANGE) near.add(s.id());
+            if (near.isEmpty() || !packs.containsKey(p.id) || p.settling || vendettaOf(p) != null) continue;
+            if (p.tier == null || p.tier.level < 1 || p.grunts < tuning.vendettaMin) continue;
+            UUID best = null;
+            double bestWeight = tuning.vendettaThreshold;
+            List<UUID> candidates = new ArrayList<>(p.playerTies.keySet());
+            candidates.sort(java.util.Comparator.naturalOrder());
+            for (UUID player : candidates) {
+                Tie t = p.playerTies.get(player);
+                if (!near.contains(player) || t.grudge < tuning.vendettaGrudge || t.pactUntil > night) continue;
+                if (vendettaRest.getOrDefault(p.id + "/" + player, Long.MIN_VALUE) > night) continue;
+                double w = vendettaWeight(p, player);
+                if (w > bestWeight + 1e-12) {
+                    bestWeight = w;
+                    best = player;
+                }
+            }
+            if (best != null) declare(p, best, night);
+        }
+    }
+
+    /** A pack swears a vendetta: it gathers for one to three nights (the wary longer, the bold shorter), allies join. */
+    private void declare(Pack p, UUID player, long night) {
+        Profile pr = profile(p);
+        int gather = (int) Math.max(1, Math.min(3, Math.round(1 + 2 * pr.caution - pr.aggression)));
+        Vendetta v = new Vendetta(nextVendetta++, p.id, player, cause(p, player), night, night + gather);
+        vendettas.put(v.id, v);
+        dirty();
+        tellAt(p, News.Kind.RAID, Msg.of("news.vendetta.declared", nc(p), playerName(player), new Msg.Term("vendetta.cause." + v.cause), (long) gather));
+    }
+
+    /** It sets out: its grunts, and its allies' (by their trust in it), leave the packs' numbers for the warband. */
+    private void march(Vendetta v, Pack p) {
+        long night = Math.floorDiv(clock, DAY);
+        Tuning t = tuning;
+        int own = (int) Math.min(p.grunts, Math.max(t.vendettaMin, Math.ceil(p.grunts * t.vendettaShare)));
+        if (own > 0) v.committed.put(p.id, own);
+        p.grunts -= own;
+        for (Pack ally : new ArrayList<>(packs.values())) {
+            if (ally == p || !ally.dimension.equals(p.dimension)) continue;
+            Tie toward = ally.ties.get(p.id);
+            boolean sworn = toward != null && toward.pactUntil > night;
+            boolean kin = top(ally) == top(p);
+            if (!sworn && !kin) continue;
+            double trust = toward == null ? (kin ? 0.5 : 0) : Math.max(toward.trust, kin ? 0.5 : 0);
+            int n = (int) Math.floor(ally.grunts * t.vendettaAllyShare * trust);
+            if (n <= 0 || ally.distanceTo(p.dimension, p.campX(), p.campZ()) > RIVAL_RANGE) continue;
+            ally.grunts -= n;
+            v.committed.put(ally.id, n);
+            ally.remember(clock, Msg.of("news.vendetta.ally", nc(ally), nc(p), playerName(v.player)));
+        }
+        v.state = Vendetta.State.MARCHING;
+        dirty();
+        tellAt(p, News.Kind.RAID, Msg.of("news.vendetta.marched", nc(p), playerName(v.player), (long) v.grunts()));
+    }
+
+    /** The game sent the warband into the world. */
+    public void vendettaOut(Vendetta v, boolean out) {
+        v.out = out;
+        dirty();
+    }
+
+    /**
+     * A grunt left the warband for good: it fell, or it killed the player and rises as a Brute of its pack (which takes
+     * a grunt from the pack: it is given back first, as it was already out of the pack's numbers).
+     */
+    public void warbandLeft(Vendetta v, UUID pack, boolean rose) {
+        Integer n = v.committed.get(pack);
+        if (n == null || n <= 0) return;
+        v.committed.put(pack, n - 1);
+        Pack q = pack(pack);
+        if (rose && q != null) q.grunts++;
+        else v.fallen++;
+        dirty();
+    }
+
+    /**
+     * A vendetta is over: the warband's grunts still in it go home to their packs, and the packs take what came of it to
+     * heart. Whether the player was killed is the game's to say; how many fell is in {@link Vendetta#fallen}. It stays
+     * {@link Vendetta.State#DONE} until the game has taken its banners down ({@link #vendettaCleared}).
+     */
+    public void vendettaOver(Vendetta v, boolean killedPlayer, long now) {
+        if (v.state == Vendetta.State.DONE) return;
+        clock = Math.max(clock, now);
+        long night = Math.floorDiv(clock, DAY);
+        Pack p = pack(v.pack);
+        int sent = v.sent(), home = v.grunts();
+        for (Map.Entry<UUID, Integer> e : v.committed.entrySet()) {
+            Pack q = pack(e.getKey());
+            if (q != null) q.grunts = Math.min(maxGrunts(), q.grunts + e.getValue());
+        }
+        v.committed.clear();
+        v.state = Vendetta.State.DONE;
+        v.out = false;
+        vendettaRest.put(v.pack + "/" + v.player, night + (long) tuning.vendettaRest);
+        Vendetta.Outcome outcome = killedPlayer ? Vendetta.Outcome.WON
+                : v.fallen == 0 ? (v.waited > tuning.vendettaWait ? Vendetta.Outcome.GAVE_UP : Vendetta.Outcome.WITHDREW)
+                : home <= 0.3 * sent ? Vendetta.Outcome.BROKEN : Vendetta.Outcome.WITHDREW;
+        v.outcome = outcome;
+        vendettaEnds.merge(outcome, 1, Integer::sum);
+        dirty();
+        if (p == null) return;
+        Tie t = playerTie(p, v.player);
+        switch (outcome) {
+            case WON -> {
+                p.fame += tuning.fameRaidWin;
+                t.apply(Tie.Event.KILLED_THEM);
+                tellAt(p, News.Kind.RAID, Msg.of("news.vendetta.won", nc(p), playerName(v.player)));
+            }
+            case BROKEN -> {
+                t.apply(Tie.Event.REPELLED_BY);
+                tellAt(p, News.Kind.RAID, Msg.of("news.vendetta.broken", playerName(v.player), nc(p), (long) v.fallen));
+                Profile pr = profile(p);
+                if (pr.caution > 0.55 || t.fear > 0.6) { // the wary make peace with whoever broke them
+                    t.pactUntil = night + (long) tuning.vendettaTruce;
+                    tellAt(p, News.Kind.PACT, Msg.of("news.vendetta.truce", nc(p), playerName(v.player)));
+                }
+            }
+            default -> p.remember(clock, Msg.of(outcome == Vendetta.Outcome.GAVE_UP ? "news.vendetta.gave_up" : "news.vendetta.withdrew",
+                    nc(p), playerName(v.player)));
+        }
+    }
+
+    /** Vendettas are off (or the strategy is): those under way are called off, their grunts home. */
+    private void callOffVendettas(long now) {
+        for (Vendetta v : new ArrayList<>(vendettas.values())) {
+            if (v.state != Vendetta.State.DONE) vendettaOver(v, false, now);
+            else if (v.banners.length == 0) vendettas.remove(v.id);
+        }
+    }
+
+    /** The game took down a finished vendetta's banners: it is forgotten. */
+    public void vendettaCleared(Vendetta v) {
+        if (v.state == Vendetta.State.DONE && vendettas.remove(v.id) != null) dirty();
     }
 
     /** The {@code territory} setting: off keeps packs' ground a radius round home, as before. */

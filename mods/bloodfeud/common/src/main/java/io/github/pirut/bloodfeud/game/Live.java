@@ -171,6 +171,7 @@ public final class Live {
     final Caravans caravans = new Caravans(this);
     /** Mobs breaking in to their player ({@code sieges=true}). */
     final Sieges sieges = new Sieges();
+    final Vendettas vendettas = new Vendettas(this);
     private boolean siegesWereOn;
     /** The packs' miners (WORK.md). */
     final Miners miners = new Miners(this);
@@ -223,6 +224,7 @@ public final class Live {
         f.tuning = cfg.tuning;
         f.deferStrategy = cfg.strategy && cfg.strategyAsync;
         f.territoryOn = cfg.territory;
+        f.vendettasOn = cfg.vendettas;
     }
 
     /**
@@ -488,10 +490,11 @@ public final class Live {
         works.died(mob);
         workers.died(mob, source); // a worker drops its load; a pen's animal is a head of its herd lost
         caravans.died(mob, source); // an escort or a mule: robbed, or the caravan broken
+        boolean warband = vendettas.died(mob); // already out of its pack's numbers: its loss is the vendetta's
         UUID owner = grunts.remove(mob.getUUID());
         gruntLevel.remove(mob.getUUID());
         outings.leave(mob.getUUID());
-        if (owner != null) {
+        if (owner != null && !warband) {
             Pack p = data.feud.pack(owner);
             ServerPlayer playerKiller = source.getEntity() instanceof ServerPlayer sp ? sp : null;
             if (p != null && campBuilder.isBuilder(mob.getUUID())
@@ -550,6 +553,7 @@ public final class Live {
         }
         Feud f = data.feud;
         Brute b = bruteOf(mob);
+        vendettas.killedPlayer(player, mob, b);
         DeathCause cause = cause(source);
         if (b != null) {
             f.killedPlayer(b.id, player.getUUID(), cause, now());
@@ -566,6 +570,7 @@ public final class Live {
                 advanceForDeath();
                 return;
             }
+            vendettas.rose(mob); // a warband grunt rising leaves the warband for its pack's Brutes
             UUID pack = grunts.remove(mob.getUUID());
             gruntLevel.remove(mob.getUUID());
             mob.removeTag(TAG_GRUNT);
@@ -714,6 +719,7 @@ public final class Live {
             // every 10 s: packs with next to no ground take their first share as soon as their land is read
             if (gt % 200 == 0 && data.feud.settleIn(spots())) data.changed();
             if (settler.tick(this::level, data.feud, gt)) data.changed();
+            if (!data.feud.vendettas.isEmpty() || vendettas.anyOut()) vendettas.tick(server, gt);
         }
         boolean anyLeaving = false;
         for (Active a : active.values()) anyLeaving |= a.leaveUntil >= 0;
@@ -745,6 +751,7 @@ public final class Live {
         List<Feud.PlayerSpot> spots = new ArrayList<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!p.isSpectator()) spots.add(new Feud.PlayerSpot(p.getUUID(), dim(p.level()), p.getBlockX(), p.getBlockZ()));
+            data.feud.playerNames.put(p.getUUID(), p.getName().getString());
         }
         spots.addAll(watchers);
         return spots;
@@ -844,7 +851,7 @@ public final class Live {
         return PlaceNames.name(r, biome, false);
     }
 
-    private void announce(List<News> news) {
+    void announce(List<News> news) {
         if (!BloodFeud.config().announceNews) return;
         for (News n : news) {
             if (n.dimension().isEmpty()) continue;
@@ -1185,6 +1192,63 @@ public final class Live {
         return true;
     }
 
+    /**
+     * A vendetta's warband finds its player (VENDETTAS.md): its pack's Brute at the head if one is free, and the grunts
+     * it set out with (up to {@link Vendettas#MAX_OUT} at once), its allies' in their own colours, coming from the
+     * direction of its home, as an outing, so sieges apply to it as to any patrol (only with sieges on). Null if there
+     * was no room for it.
+     */
+    Vendettas.Band spawnWarband(ServerLevel level, io.github.pirut.bloodfeud.feud.Vendetta v, Pack pk, ServerPlayer p) {
+        Feud f = data.feud;
+        long gt = gameTime();
+        double dx = pk.campX() - p.getX(), dz = pk.campZ() - p.getZ(), d = Math.hypot(dx, dz);
+        if (d < 1) {
+            dx = 1;
+            d = 1;
+        }
+        BlockPos at = null;
+        for (int reach : new int[]{30, 22}) {
+            BlockPos base = BlockPos.containing(p.getX() + dx / d * reach, p.getY(), p.getZ() + dz / d * reach);
+            at = PatrolSpots.find(level, base, 0, 6, level.getRandom(), pk);
+            if (at != null) break;
+        }
+        if (at == null) at = PatrolSpots.find(level, p.blockPosition(), 20, 30, level.getRandom(), pk);
+        if (at == null) return null;
+        Outings.Outing outing = outings.start(pk.id, true);
+        Vendettas.Band band = new Vendettas.Band(v.id, outing, level.dimension(), gt);
+        Brute leader = active.size() < BloodFeud.config().maxActiveBrutes
+                ? f.patrolLeader(pk, p.getUUID(), b -> !isActive(b) && !resting(b.id, gt)) : null;
+        Mob head = leader == null ? null : spawnBruteAt(level, leader, at, outing);
+        if (head != null) {
+            head.setTarget(p);
+            band.leader = leader.id;
+        }
+        int total = v.grunts(), room = Math.min(Vendettas.MAX_OUT, total);
+        for (Map.Entry<UUID, Integer> e : v.committed.entrySet()) {
+            Pack q = f.pack(e.getKey());
+            if (q == null || total <= 0) continue;
+            Brute qb = f.brute(q.boss);
+            String type = qb != null ? qb.entityType : q.family.defaultType;
+            int n = (int) Math.ceil((double) e.getValue() * room / total);
+            for (int i = 0; i < n && band.members.size() < room; i++) {
+                Mob g = spawnMember(level, q, type, at, false, outing, q.id);
+                if (g == null) continue;
+                g.setTarget(p);
+                band.members.put(g.getUUID(), q.id);
+            }
+        }
+        if (band.members.isEmpty() && head == null) {
+            outings.end(outing);
+            return null;
+        }
+        pk.met.add(p.getUUID());
+        if (head != null) introduce(p, head, leader, p.getUUID().equals(leader.hunting));
+        BloodFeud.LOG.info("Blood Feud: the warband of {} ({} grunts{}) found {} {} blocks from its home",
+                pk.title(), band.members.size(), head == null ? "" : ", led by " + leader.fullName(), p.getName().getString(), Math.round(d));
+        data.changed();
+        return band;
+    }
+
     /** A member that rises to a Brute leaves its outing first: the outing's end never takes the new Brute. */
     private void promoteMember(Mob mob) {
         outings.leave(mob.getUUID());
@@ -1237,20 +1301,25 @@ public final class Live {
                 }
                 continue;
             }
-            for (UUID m : outings.end(o)) {
-                Entity e = memberEntity(m);
-                grunts.remove(m);
-                gruntLevel.remove(m);
-                if (e == null || e.isRemoved()) continue; // unloaded: it is dropped if it ever loads again
-                if (e.level() instanceof ServerLevel level && level.getNearestPlayer(e, 96) != null) {
-                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF, e.getX(), e.getY() + 0.8, e.getZ(),
-                            8, 0.3, 0.6, 0.3, 0.02);
-                }
-                e.discard();
-            }
-            long rest = Outings.restAfter(o, gt);
-            if (o.pack != null && rest > 0) rested.merge(o.pack, rest, Math::max);
+            dismiss(o, gt);
         }
+    }
+
+    /** An outing is over: its members go back into the pack (out of the world, in a puff where a player can see). */
+    void dismiss(Outings.Outing o, long gt) {
+        for (UUID m : outings.end(o)) {
+            Entity e = memberEntity(m);
+            grunts.remove(m);
+            gruntLevel.remove(m);
+            if (e == null || e.isRemoved()) continue; // unloaded: it is dropped if it ever loads again
+            if (e.level() instanceof ServerLevel level && level.getNearestPlayer(e, 96) != null) {
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF, e.getX(), e.getY() + 0.8, e.getZ(),
+                        8, 0.3, 0.6, 0.3, 0.02);
+            }
+            e.discard();
+        }
+        long rest = Outings.restAfter(o, gt);
+        if (o.pack != null && rest > 0) rested.merge(o.pack, rest, Math::max);
     }
 
     /**
@@ -1279,7 +1348,7 @@ public final class Live {
         return Math.max(1, Math.max(pk.builtTier, pk.tier == null ? 1 : pk.tier.level));
     }
 
-    private Entity memberEntity(UUID id) {
+    Entity memberEntity(UUID id) {
         ServerLevel level = server.getLevel(gruntLevel.getOrDefault(id, net.minecraft.world.level.Level.OVERWORLD));
         return level == null ? null : level.getEntity(id);
     }
@@ -2324,6 +2393,8 @@ public final class Live {
         data.stolen.clear();
         settler.clear();
         outings.clear();
+        vendettas.clear();
+        data.feud.vendettas.clear();
         rises.clear();
         scuffles.clear();
         data.changed();

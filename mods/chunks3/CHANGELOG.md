@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.1.0-beta.9
+
+- **Far forests stay forests.** For worlds whose far trees are worked out from the seed (Axis Mundi), only the
+  closest far ring drew separate trees; past it a forest was one flat sheet of leaves at a single height, which read as
+  bare green ground, and trees seemed to come and go on the way in. The same seeded trees are now drawn out to
+  16-block far voxels: separate crowns, clearings and uneven tree tops, in the same places at every distance. Trees
+  taller than one far voxel reach their full height.
+- **Flashback replays play back.** Opening a Flashback replay of a cubic world (Axis Mundi's, for one) hung: the
+  replay's own server tried to generate the world's cubes, which it cannot, thousands of times a second. A replay
+  server now makes and sends no cubes; the recorded cube packets rebuild the world. Flashback's snapshots (taken when
+  a recording starts and every few minutes, and played when you jump through a replay) now hold every cube, sky top
+  and far terrain column the client has, so a replay shows the whole world from any point. Replays recorded before
+  this version have no cubes in their snapshots: they play from the start, and jumps of under five minutes keep
+  what came before. With Flashback installed, far columns keep the packet they came in for those snapshots
+  (`-Dchunks3.far.replaySnapshots=false` turns that off).
+- **Chunks load again when you come straight back.** Respawning far away and returning at once (a teleport back to
+  where you died, say) could leave the chunks round you unloaded for minutes while the cubes were there: blocks
+  answered "That position is not loaded" and nothing ticked. Vanilla's player chunk tickets judged the return against
+  a copy of the chunk's state that the busy worker pool had not brought up to date yet, so no ticket was asked for and
+  the old one was then removed. It is now judged against what the server thread last did.
+
+## 0.1.0-beta.8
+
+- **Far terrain looks right while it loads.** A coarse far voxel's texture spans half the voxel, so far away each
+  voxel reads as one block. Seen close, where coarse levels stand in until the finer ones arrive, that drew walls of
+  smeared giant pixels, black panels and leaf checkerboards. The texture now repeats twice as often for each doubling
+  of its size on screen, down to one block, with or without a shader pack (`chunks3.far.closeTextures`).
+- **Sun-lit far hills and haze.** Without a shader pack, far ground too small on screen to show its blocks' faces is
+  lit by the sun (or, fainter, the moon) across its slope, hazes toward the horizon's color with distance (far water hazes with it), and its
+  textures fade to their average color where a repeat shrinks under a pixel, which calms the horizon. Setting
+  "Sun-lit far hills and haze" (`chunks3.far.relief`).
+- **Curved horizon from high up, on by default.** From 1,500 blocks above the ground far terrain drops away as on a
+  planet (`chunks3.far.curvature`, now a setting; never under a shader pack). The haze from high up
+  (`chunks3.far.atmosphere`) is a setting too and stays off by default: it washed the planet view out.
+- **Sharper by default.** Far terrain sharpness defaults to Balanced instead of Fast. A saved choice is kept.
+
 ## 0.1.0-beta.7
 
 - **One biome search, not two.** A generator's own biome search (`/locate biome`) now runs before the generic spiral

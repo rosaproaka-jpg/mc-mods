@@ -473,6 +473,8 @@ public final class FarRenderer {
         boolean maskStale;
         /** Received since the last mask, which works its cubes out whole rather than from what changed (see {@link FarRenderer#maskChanges}). */
         boolean unmasked;
+        /** The packet it came in, kept only for a replay recorder's snapshots (see {@link FarRenderer#KEEP_SENT}). */
+        @Nullable CubePayloads.FarColumnData sent;
         @Nullable FarGpu.Allocation faces;
         @Nullable FarWaterBuffers.Mesh water;
         /** Water walls by side (north, south, west, east), drawn where that side's column is not. */
@@ -950,6 +952,7 @@ public final class FarRenderer {
         else requested.remove(payload.key());
         if (column == null) return;
         column.lastWanted = ticks;
+        if (KEEP_SENT) column.sent = payload;
         Column old = columns.put(column.key, column);
         columnsVersion++;
         places.add(column);
@@ -3475,6 +3478,21 @@ public final class FarRenderer {
     /** Radius in metres of the sphere a Mercator world is projected from: Web Mercator's, the Earth's equator. */
     private static final double SPHERE_RADIUS = 6_378_137.0;
 
+    /**
+     * Whether each column keeps the packet it came in: only with Flashback installed, whose snapshots
+     * hold the far terrain the client has (see {@link ClientCubeWorld#snapshot}). A replay cannot ask
+     * the server for columns, so without them a replay started past its first moments had no far terrain.
+     */
+    private static final boolean KEEP_SENT = io.github.pirut.chunks3.platform.Loader.INSTANCE.isModLoaded("flashback")
+            && !"false".equals(System.getProperty("chunks3.far.replaySnapshots"));
+
+    /** The scale and every column held, as the packets that brought them (see {@link ClientCubeWorld#snapshot}). Client thread. */
+    void snapshot(java.util.function.Consumer<net.minecraft.network.protocol.common.custom.CustomPacketPayload> out) {
+        // No stand-ins are offered in a replay: its server answers no requests.
+        out.accept(new CubePayloads.FarScale(metresPerBlock, false, FarZoom.finest == Far.FINEST_LEVEL));
+        for (Column column : columns.values()) if (column.sent != null) out.accept(column.sent);
+    }
+
     /** Sets a Mercator world's metres per block at the equator (0 for a world that is not one), from the server. */
     public void scale(double metresPerBlock, boolean previews, boolean blocks) {
         this.metresPerBlock = metresPerBlock;
@@ -3649,7 +3667,9 @@ public final class FarRenderer {
         // With zoom cubes (only when vertical view is unrestricted), far water leaves the tiles whose water the patch drew to it,
         // through the same shader, flat when there is no curve; with none, the game's own shader as ever.
         ZoomMask waterMask = patch != null && LevelPasses.active().patchDraws && heights == null ? patch.mask(position, curvature, true) : null;
-        ShaderInstance masked = curved == null && waterMask != null ? FarWaterShader.get() : null;
+        // Without a pack far water hazes with its distance as far ground does (see FarShaders#RELIEF_ON), through the same shader too.
+        boolean hazed = FarShaders.RELIEF_ON && !ShaderBlocks.packInUse();
+        ShaderInstance masked = curved == null && (waterMask != null || hazed) ? FarWaterShader.get() : null;
         if (curved != null) {
             shader = curved;
             shader.safeGetUniform("EarthCurvature").set(curvature);
@@ -3670,6 +3690,7 @@ public final class FarRenderer {
             ViewShader.set(shader, waterView, 0.0F, true);
             clipped = true;
         } else if (farWater != null) {
+            shader.safeGetUniform("EarthHaze").set(hazed ? 2.5F / Math.max(1.0F, edge()) : 0.0F);
             shader.safeGetUniform("VerticalView").set(waterView[0], waterView[1], waterView[2], waterView[3]);
             clipped = heights != null;
         }

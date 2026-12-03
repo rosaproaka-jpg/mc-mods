@@ -1089,6 +1089,120 @@ public final class FeudGameTests implements FabricGameTest {
         });
     }
 
+    /**
+     * VENDETTAS.md (AC-67): a marching vendetta's warband comes out near its player at night as an outing of its pack,
+     * its grunts already out of the pack's numbers. Those killed are the vendetta's loss, not counted again; when its
+     * player leaves the rest go home, the pack has them back, and with sieges off not a block round the player was touched.
+     */
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 2 * MINUTES, batch = "vendetta")
+    public void aWarbandHuntsAndComesHome(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        Live live = Live.get(server);
+        boolean strategyWas = BloodFeud.config().strategy, daylightWas = level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT);
+        boolean siegesWere = BloodFeud.config().sieges;
+        long timeWas = level.getDayTime();
+        live.configureStrategy(true);
+        BloodFeud.config().sieges = false;
+        level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
+        BlockPos c = h.absolutePos(new BlockPos(4, 0, 4)).offset(-3000, 0, 3000);
+        Runnable cleanUp = () -> {
+            forceAround(level, c, 48, false);
+            Live.get(server).configureStrategy(strategyWas);
+            BloodFeud.config().sieges = siegesWere;
+            level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylightWas, server);
+            level.setDayTime(timeWas);
+        };
+        forceAround(level, c, 48, true);
+        level.setDayTime(18000); // midnight
+        Feud f = live.feud();
+        Pack pack = live.bridgePack(Family.ROTTEN, c.getX() + 300, c.getZ(), 1, 12);
+        int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, c.getX(), c.getZ());
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(c.getX() + 0.5, y, c.getZ() + 0.5);
+        long night = Math.floorDiv(live.now(), Feud.DAY);
+        io.github.pirut.bloodfeud.feud.Vendetta v = new io.github.pirut.bloodfeud.feud.Vendetta(f.nextVendetta++, pack.id,
+                player.getUUID(), "kin", night, night);
+        v.state = io.github.pirut.bloodfeud.feud.Vendetta.State.MARCHING;
+        v.committed.put(pack.id, 6);
+        pack.grunts -= 6;
+        f.vendettas.put(v.id, v);
+        int[] home = {0};
+        BlockState[] before = new BlockState[33 * 33 * 12];
+        BlockPos watched = player.blockPosition();
+        snapshot(level, watched, 16, y - 3, y + 8, before, null);
+        long start = level.getGameTime();
+        int[] phase = {0};
+        UUID id = pack.id;
+        h.onEachTick(() -> {
+            try {
+                long t = level.getGameTime() - start;
+                Live l = Live.get(server);
+                Pack p = l.feud().pack(id);
+                Vendettas.Band band = l.vendettas.bands.get(v.id);
+                if (phase[0] == 0) {
+                    // the ground round the player has to be live, entities and all, as round any real player
+                    boolean live4 = true;
+                    for (int dx = -40; dx <= 40; dx += 16) for (int dz = -40; dz <= 40; dz += 16)
+                        live4 &= level.isPositionEntityTicking(watched.offset(dx, 0, dz));
+                    if (t < 5 || !live4) {
+                        if (t > 1200) h.fail("the ground round the player never came alive");
+                        return;
+                    }
+                    home[0] = p.grunts; // after the night that midnight began (packs grow at night)
+                    l.vendettas.bringOut(v, p, player, level.getGameTime());
+                    band = l.vendettas.bands.get(v.id);
+                    if (band == null) h.fail("no warband came out");
+                    if (band.members.size() != 6) h.fail("the warband brought " + band.members.size() + " of 6 grunts");
+                    for (UUID m : band.members.keySet()) {
+                        net.minecraft.world.entity.Entity e = level.getEntity(m);
+                        if (e == null) {
+                            Vendettas.Band bd = band;
+                            List<Mob> near = level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(80));
+                            h.fail("a warband grunt is not in the world; player at " + player.blockPosition() + " c " + c
+                                    + ", mobs near: " + near.size() + " " + near.stream().map(x -> x.getType().toShortString()
+                                    + "@" + x.blockPosition().toShortString() + (bd.members.containsKey(x.getUUID()) ? "*" : "")).toList());
+                        }
+                        if (e.distanceTo(player) > 40) h.fail("a warband grunt came out " + e.distanceTo(player) + " blocks away");
+                        if (!band.outing.members.contains(m)) h.fail("a warband grunt is not part of an outing (sieges would miss it)");
+                    }
+                    int killed = 0;
+                    for (UUID m : new java.util.ArrayList<>(band.members.keySet())) {
+                        if (killed < 2 && level.getEntity(m) instanceof Mob mob) {
+                            mob.kill();
+                            killed++;
+                        }
+                    }
+                    if (v.fallen != 2) h.fail("two grunts fell but the vendetta counts " + v.fallen);
+                    if (p.grunts != home[0]) h.fail("a warband grunt's death was taken from the pack again: " + p.grunts + " vs " + home[0]);
+                    phase[0] = 1;
+                    return;
+                }
+                if (phase[0] == 1) {
+                    if (t < 100) return;
+                    server.getPlayerList().remove(player); // the player leaves: the warband falls back
+                    phase[0] = 2;
+                    return;
+                }
+                if (v.state != io.github.pirut.bloodfeud.feud.Vendetta.State.DONE) {
+                    if (t > 400) h.fail("the warband never went home when its player left");
+                    return;
+                }
+                if (band != null) h.fail("the warband is still out");
+                if (v.outcome != io.github.pirut.bloodfeud.feud.Vendetta.Outcome.WITHDREW) h.fail("outcome " + v.outcome);
+                if (p.grunts != Math.min(l.feud().maxGrunts(), home[0] + 4)) h.fail("the pack has " + p.grunts + " grunts, not " + (home[0] + 4));
+                String changed = snapshot(level, watched, 16, y - 3, y + 8, null, before);
+                if (changed != null) h.fail("with sieges off the warband changed a block: " + changed);
+                BloodFeud.LOG.info("[gametest] vendetta: 6 out, 2 fell, {} home, outcome {}", p.grunts - home[0], v.outcome);
+                cleanUp.run();
+                h.succeed();
+            } catch (RuntimeException e) {
+                cleanUp.run();
+                throw e;
+            }
+        });
+    }
+
     /** Keeps the ground round a place ticking, entities included, as a player standing there does (or stops). */
     private static void forceAround(ServerLevel level, BlockPos at, int radius, boolean on) {
         int r = (radius + 15) >> 4;

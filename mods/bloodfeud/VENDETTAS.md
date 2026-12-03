@@ -3,7 +3,7 @@
 A proposal for the next two parts of Blood Feud, sent to the owner as pirut/mc-mods#112. **The owner's answer**
 (DECISIONS.md, D-53): vendettas yes, with these criteria; the war room in Java, not Kawa (its doctrine may stay plain,
 readable data); a vendetta's warband breaks blocks only with `sieges=true` and mob griefing on; vendettas first, with
-the plain mob AI; each part in its own small pull request. Nothing here exists yet. It builds on what is in `main`: the strategic layer, territory, worksites, patrols and
+the plain mob AI; each part in its own small pull request. Part 1 (V1, vendettas) is built: see **As built (V1)** at the end; the war room is not. It builds on what is in `main`: the strategic layer, territory, worksites, patrols and
 sieges.
 
 ## The idea in one paragraph
@@ -96,3 +96,54 @@ history at commit `83ff378` of rosaproaka-jpg/mc-mods.
    the execution in `game/`.
 3. **V3 Learning between vendettas:** the tactical memory per player.
 4. **V4 A test bot**, a scripted player that runs, hides and shoots, to measure and tune the fights.
+
+## As built (V1)
+
+Vendettas as they are in the code (DECISIONS.md, D-54). The engine decides; the game shows it and reports back.
+
+**Swearing one** (`Feud.vendettaNight`, after the strategic phase each night). A pack considers it only with the
+strategic layer and `vendettas` on, while a player it has a tie with is within its waking range (2000 blocks), and
+only if it is not moving home, has a settlement and at least two grunts, has no vendetta under way, no truce with that
+player and no rest after its last vendetta on them. Its grudge against the player must be at least `vendettaGrudge`
+(0.6): a pack nobody wronged never swears one. It then weighs
+
+    weight = grudge × (0.5 + aggression) + 0.3 × ambition − (0.4 + caution) × max(threat, fear)
+
+where `threat` is how many of its own it has seen the player kill (six or more is 1). It swears one on the player
+with the greatest weight, if that is at least `vendettaThreshold` (0.9). The cause, from its Brutes' memories, is its
+dead ("kin"), its wrecked camp ("camp"), its wrecked works ("work"), what was stolen ("theft"), or else all its wrongs.
+
+**Warning and gathering.** It gathers for `clamp(round(1 + 2 × caution − aggression), 1, 3)` nights: the bold set out
+after one, the wary after three. The player is told at once if online, or as soon as they log in, with the cause and
+the nights left, with a war horn; two red banners go up on open ground just outside its camp (only a built camp, only with
+camps on), and the chronicle has it.
+
+**The warband.** The night it marches, `max(2, ceil(0.6 × grunts))` of its grunts leave its numbers (`vendettaShare`,
+`vendettaMin`), and each pack sworn to it or of the same King, within 1500 blocks, sends `floor(0.5 × grunts × trust)`
+of its own (`vendettaAllyShare`; the same King counts as trust 0.5 at least). They are in the vendetta, not in their
+packs, until it is over: the packs are weaker at home meanwhile. In the world (`game/Vendettas`, `Live.spawnWarband`),
+at night, with the player out of creative and spectator, in the pack's dimension and within its waking range, the
+warband comes out 22 to 30 blocks from the player, from the direction of the pack's home, on the same spots as a
+patrol: the pack's free Brute at its head if it has one, and up to 12 grunts at once, the allies' in their own colours.
+It is an outing like a patrol's, so the owner's sieges apply to it exactly as to a patrol: only with `sieges=true` and
+mob griefing on; otherwise it breaks nothing.
+
+**How it ends.** A grunt of the warband that dies is the vendetta's loss (`Feud.warbandLeft`), never counted again
+against its pack; one that kills the player rises as a Brute of its pack as any grunt does. The warband falls back when
+it has killed its player (WON), when all of it is gone, when the player leaves, changes dimension or dies otherwise,
+at day, or after five minutes. Then `Feud.vendettaOver`: what is left of it goes home to each pack. Won: fame and the
+player's tie as after a kill. Broken (30% or less came home): the pack is repelled by the player, and a wary pack
+(caution over 0.55, or fear over 0.6) keeps a truce with them for `vendettaTruce` (10) nights. Otherwise it withdrew.
+A warband that never finds its player gives up after `vendettaWait` (3) nights on the march. Either way the pack
+rests `vendettaRest` (5) nights before another on the same player, and the banners come down (those still there: a
+banner a player broke is not put back, and nothing else is touched).
+
+**Settings.** `vendettas=true` in `bloodfeud.properties` (on by default; false: no pack swears one and any under way
+is called off, its grunts home). The numbers are `tuning.vendetta*`.
+
+**Saved.** Vendettas under way, their banners and the packs' rests are saved (`FeudData`, key `vendettas`, optional:
+an older save has none). A warband in the world is not: after a restart it comes out again the next night with the
+grunts it has left.
+
+**Checked by.** `VendettaTest` (engine: AC-61 to AC-66), the GameTest `aWarbandHuntsAndComesHome` (AC-67), and the
+bridge scenario `vendetta` on a real server.
