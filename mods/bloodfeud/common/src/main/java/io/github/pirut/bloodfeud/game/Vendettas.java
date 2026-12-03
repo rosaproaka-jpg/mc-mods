@@ -43,6 +43,8 @@ final class Vendettas {
     static final long MAX_TICKS = 6000;
     /** Seconds between tries to bring a warband out when there was no room for it. */
     private static final long RETRY_TICKS = 200;
+    /** Stands in {@link Vendetta#banners} for a camp with nowhere to put one (BlockPos.of it is far out of any world). */
+    static final long NO_BANNERS = Long.MIN_VALUE;
 
     /** A warband in the world. */
     static final class Band {
@@ -230,20 +232,33 @@ final class Vendettas {
         if (!pk.siteSet || pk.builtTier <= 0 || !BloodFeud.config().buildCamps) return;
         ServerLevel level = live.level(pk.dimension);
         if (level == null) return;
-        int r = io.github.pirut.bloodfeud.feud.SettlementTier.byLevel(pk.builtTier).radius / 2 + 2;
-        int[][] corners = {{r, r}, {-r, -r}, {r, -r}, {-r, r}};
+        // just outside the camp first (open ground, in sight of it), then nearer in; opposite sides when it can
+        int radius = io.github.pirut.bloodfeud.feud.SettlementTier.byLevel(pk.builtTier).radius;
+        int[][] dirs = {{1, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         List<Long> placed = new ArrayList<>();
-        for (int[] c : corners) {
+        boolean unloaded = false;
+        for (int r : new int[]{radius + 2, radius + 4, radius / 2 + 2})
+        for (int[] c : dirs) {
             if (placed.size() >= 2) break;
-            int x = pk.siteX + c[0], z = pk.siteZ + c[1];
-            if (!level.hasChunk(x >> 4, z >> 4)) return; // not loaded: tried again later
+            int x = pk.siteX + c[0] * r, z = pk.siteZ + c[1] * r;
+            if (!level.hasChunk(x >> 4, z >> 4)) {
+                unloaded = true;
+                continue;
+            }
             BlockPos at = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
             if (!level.isEmptyBlock(at) || !level.isEmptyBlock(at.above())
                     || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) continue;
+            boolean near = false; // two banners side by side look like one: keep them apart
+            for (long l : placed) near |= BlockPos.of(l).distManhattan(at) < radius;
+            if (near) continue;
             level.setBlockAndUpdate(at, Blocks.RED_BANNER.defaultBlockState());
             placed.add(at.asLong());
         }
-        if (placed.isEmpty()) return;
+        if (placed.isEmpty()) {
+            if (!unloaded) v.banners = new long[]{NO_BANNERS}; // nowhere to put one: don't look again
+            if (!unloaded) live.data().changed();
+            return;
+        }
         v.banners = placed.stream().mapToLong(Long::longValue).toArray();
         live.data().changed();
     }
@@ -254,6 +269,7 @@ final class Vendettas {
         ServerLevel level = pk == null ? null : live.level(pk.dimension);
         List<Long> left = new ArrayList<>();
         for (long l : v.banners) {
+            if (l == NO_BANNERS) continue;
             BlockPos at = BlockPos.of(l);
             if (level == null) continue; // the pack is gone: nothing to tell its banners from a player's
             if (!level.hasChunk(at.getX() >> 4, at.getZ() >> 4)) {
@@ -280,23 +296,28 @@ final class Vendettas {
             ServerLevel level = pk == null ? null : live.level(pk.dimension);
             int standing = 0;
             for (long l : v.banners) {
+                if (l == NO_BANNERS) continue;
                 BlockPos at = BlockPos.of(l);
                 if (level != null && level.hasChunk(at.getX() >> 4, at.getZ() >> 4) && level.getBlockState(at).is(BlockTags.BANNERS)) standing++;
             }
             up += standing;
-            raised += v.banners.length;
+            raised += (int) java.util.Arrays.stream(v.banners).filter(l -> l != NO_BANNERS).count();
             rows.add("vendetta id=" + v.id + " pack=" + v.pack.toString().substring(0, 8) + " player=" + f.playerNames.getOrDefault(v.player, "?")
                     + " state=" + v.state + " cause=" + v.cause + " declared=" + v.declaredNight + " march=" + v.marchNight
                     + " waited=" + v.waited + " committed=" + v.grunts() + " fallen=" + v.fallen + " out=" + bands.containsKey(v.id)
-                    + " banners=" + standing + "/" + v.banners.length + " outcome=" + (v.outcome == null ? "-" : v.outcome)
-                    + " packGrunts=" + (pk == null ? "-" : pk.grunts) + " at=" + (v.banners.length == 0 ? "-"
-                    : java.util.Arrays.stream(v.banners).mapToObj(l -> BlockPos.of(l).getX() + "," + BlockPos.of(l).getY() + ","
-                    + BlockPos.of(l).getZ()).collect(java.util.stream.Collectors.joining(";"))));
+                    + " banners=" + standing + "/" + java.util.Arrays.stream(v.banners).filter(l -> l != NO_BANNERS).count() + " outcome=" + (v.outcome == null ? "-" : v.outcome)
+                    + " packGrunts=" + (pk == null ? "-" : pk.grunts) + " at=" + bannerList(v));
         }
         out.add("vendettas n=" + f.vendettas.size() + " bands=" + bands.size() + " bannersUp=" + up + "/" + raised
-                + " rest=" + f.vendettaRest.size() + " on=" + f.vendettasOn);
+                + " rest=" + f.vendettaRest.size() + " on=" + f.vendettasOn + " ended=" + f.vendettaEnds);
         out.addAll(rows);
         return out;
+    }
+
+    private static String bannerList(Vendetta v) {
+        String at = java.util.Arrays.stream(v.banners).filter(l -> l != NO_BANNERS).mapToObj(BlockPos::of)
+                .map(b -> b.getX() + "," + b.getY() + "," + b.getZ()).collect(java.util.stream.Collectors.joining(";"));
+        return at.isEmpty() ? "-" : at;
     }
 
     /** Every pack a watcher keeps awake is wronged by the nearest one, as much as it can be (to see vendettas sworn). */

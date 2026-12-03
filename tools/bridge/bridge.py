@@ -1198,7 +1198,8 @@ def scenario_vendetta(args):
         head, rows = vendetta_rows()
         declared = len(rows)
         warned = all(int(r["march"]) >= int(r["declared"]) + 1 for r in rows)
-        log.append(f"wronged, one night: {declared} vendettas ({head.get('bannersUp')} banners up); "
+        flagged = len([r for r in rows if r["at"] != "-"])
+        log.append(f"wronged, one night: {declared} vendettas ({head.get('bannersUp')} banners up, at {flagged} camps); "
                    f"marching nights after declared: {sorted(int(r['march']) - int(r['declared']) for r in rows)}; "
                    f"causes {sorted({r['cause'] for r in rows})}")
         write(os.path.join(d, "declared.txt"), cmd("bloodfeud bridge vendettas", quiet=True))
@@ -1248,15 +1249,16 @@ def scenario_vendetta(args):
             x, y, z = p.split(",")
             if "passed" in cmd(f"execute if block {x} {y} {z} #minecraft:banners", quiet=True).lower():
                 standing += 1
-        log.append(f"in the end: {head.get('n')} vendettas left, {len(marched)} marched, outcomes seen {sorted(set(outcomes.values()))}; "
+        log.append(f"in the end: {head.get('n')} vendettas left, {len(marched)} marched, ended {head.get('ended')}; "
                    f"{standing} of {len(positions)} banners still standing")
         check_log()
     finally:
         stop()
     verdicts = [
         f"AC-61: {'PASS' if unprovoked == 0 and declared > 0 else 'FAIL'} ({unprovoked} vendettas unwronged, {declared} once wronged)",
-        f"AC-62: {'PASS' if declared and warned and int(banners_before.split('/')[0]) > 0 else 'FAIL'} "
-        f"(each warned a night or more ahead: {warned}; banners up {banners_before}; kept across a restart: {kept})",
+        f"AC-62: {'PASS' if declared and warned and flagged * 2 >= declared else 'FAIL'} "
+        f"(each warned a night or more ahead: {warned}; banners up {banners_before} at {flagged} of {declared} camps; "
+        f"kept across a restart: {kept})",
         f"AC-63: {'PASS' if kept and head.get('n') == '0' and standing == 0 and len(marched) > 0 else 'FAIL'} "
         f"({len(marched)} marched, all over and forgotten: {head.get('n') == '0'}, banners left {standing} of {len(positions)})",
         f"AC-47: {'PASS' if float(perf.get('modTickP95Ms', 99)) < 5 else 'FAIL'} (mod p95 {perf.get('modTickP95Ms')} ms, "

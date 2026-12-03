@@ -1522,6 +1522,8 @@ public final class Feud {
     public long nextVendetta = 1;
     /** No new vendetta of a pack on a player before this night, by "pack/player". Saved. */
     public final Map<String, Long> vendettaRest = new HashMap<>();
+    /** How the vendettas since the start ended, by outcome (for the bridge and the lab). Not saved. */
+    public final Map<Vendetta.Outcome, Integer> vendettaEnds = new java.util.EnumMap<>(Vendetta.Outcome.class);
     /** Players' names as the game last saw them, for the chronicles. Not saved. */
     public final Map<UUID, String> playerNames = new HashMap<>();
 
@@ -1705,6 +1707,7 @@ public final class Feud {
                 : v.fallen == 0 ? (v.waited > tuning.vendettaWait ? Vendetta.Outcome.GAVE_UP : Vendetta.Outcome.WITHDREW)
                 : home <= 0.3 * sent ? Vendetta.Outcome.BROKEN : Vendetta.Outcome.WITHDREW;
         v.outcome = outcome;
+        vendettaEnds.merge(outcome, 1, Integer::sum);
         dirty();
         if (p == null) return;
         Tie t = playerTie(p, v.player);
