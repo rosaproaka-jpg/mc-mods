@@ -64,7 +64,7 @@ final class Vendettas {
     }
 
     private final Live live;
-    private final Map<Long, Band> bands = new HashMap<>();
+    final Map<Long, Band> bands = new HashMap<>();
     private final Map<UUID, Band> byMember = new HashMap<>();
     private final Map<Long, Long> nextTry = new HashMap<>();
 
@@ -129,7 +129,7 @@ final class Vendettas {
         return pk.distanceTo(pk.dimension, p.getBlockX(), p.getBlockZ()) <= Feud.AWAKE_RANGE;
     }
 
-    private void bringOut(Vendetta v, Pack pk, ServerPlayer p, long gt) {
+    void bringOut(Vendetta v, Pack pk, ServerPlayer p, long gt) {
         Band b = live.spawnWarband((ServerLevel) p.level(), v, pk, p);
         if (b == null) {
             nextTry.put(v.id, gt + RETRY_TICKS);
