@@ -1,7 +1,9 @@
 # Vendettas and the war room (proposal)
 
-A proposal for the next two parts of Blood Feud, for the owner to say yes, no or change before any code is written.
-Nothing here exists yet. It builds on what is in `main`: the strategic layer, territory, worksites, patrols and
+A proposal for the next two parts of Blood Feud, sent to the owner as pirut/mc-mods#112. **The owner's answer**
+(DECISIONS.md, D-53): vendettas yes, with these criteria; the war room in Java, not Kawa (its doctrine may stay plain,
+readable data); a vendetta's warband breaks blocks only with `sieges=true` and mob griefing on; vendettas first, with
+the plain mob AI; each part in its own small pull request. Nothing here exists yet. It builds on what is in `main`: the strategic layer, territory, worksites, patrols and
 sieges.
 
 ## The idea in one paragraph

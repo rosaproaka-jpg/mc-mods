@@ -922,6 +922,23 @@ uma reafinação; caravanas que só existem à vista (um clã que ninguém vê t
   5,8 sem obras): as caravanas atrasam as trocas, e um clã que espera pela madeira gasta menos e cria mais capangas.
 (d) Por fazer: rotas, estradas e portagens (R2); o jogador como comerciante (R3, depois da resposta do dono às Vendetas).
 
+## Resposta do dono às Vendetas e à sala de guerra
+
+### D-53 O dono aceita as Vendetas; a sala de guerra fica em Java; pedidos de merge pequenos
+
+(a) A proposta das Vendetas e da sala de guerra (VENDETTAS.md) foi enviada ao dono como a issue pirut/mc-mods#112.
+(b) Resposta do dono (pirut, 2026-12-03), por palavras nossas: as **Vendetas encaixam** no rumo do Blood Feud, ao lado
+das patrulhas e dos cercos, com os critérios propostos (nenhuma vendeta sem um ato do jogador, pelo menos uma noite de
+aviso, `vendettas=false` não muda nada); a **sala de guerra fica em Java**, não em Kawa, para haver uma só língua e
+nenhum runtime extra no jar, mas a doutrina pode continuar a ser dados simples e legíveis; o bando de uma vendeta **só
+parte blocos com `sieges=true`** e mob griefing ligado, pelas regras dos cercos de hoje; a **ordem do trabalho** fica
+connosco (Vendetas primeiro, com a IA normal dos mobs, parece-lhe sensato); e pede **cada parte no seu pedido de merge,
+razoavelmente pequeno**, como a divisão dos #95 a #100. (c) **Mudança de decisão:** o D-35 a D-37 tinham fixado o Kawa
+como fundação da sala de guerra; passa a ser Java. O protótipo em Kawa fica no histórico do nosso ramo (83ff378) como
+prova de viabilidade; o C0 mostrou que o Java é 3 a 17 vezes mais rápido que o Kawa na mesma doutrina, por isso o
+portão de desempenho fica com folga. (d) Para os próximos pedidos ao dono: um por parte (ofícios; comércio por
+caravanas; depois as Vendetas), sobre o `main` dele.
+
 ## Ambiguidades do blueprint
 
 | ID | Estado | Resolução |
