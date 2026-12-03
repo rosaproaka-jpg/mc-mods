@@ -184,3 +184,18 @@ report.sites=Works: {0}.
 report.site.building={0} ({1}% built)
 report.site.damaged={0} ({1}% standing)
 report.site.why=Building a {0}: {1}.
+
+# Vendettas (VENDETTAS.md)
+news.vendetta.declared={0|cap} swore a vendetta on {1} for {2}.
+news.vendetta.ally={0|cap} sent grunts with {1} against {2}.
+news.vendetta.marched=The warband of {0} set out after {1}, {2} grunts strong.
+news.vendetta.won={0|cap} had its vendetta: {1} fell.
+news.vendetta.broken={0} broke the warband of {1}. {2} of its grunts fell.
+news.vendetta.truce={0|cap} sued {1} for a truce.
+news.vendetta.withdrew=The warband of {0} fell back from {1}.
+news.vendetta.gave_up=The warband of {0} never found {1} and went home.
+term.vendetta.cause.kin=mp the kin it lost
+term.vendetta.cause.camp=m its wrecked camp
+term.vendetta.cause.work=fp its wrecked works
+term.vendetta.cause.theft=m what was stolen from it
+term.vendetta.cause.deeds=mp all its wrongs

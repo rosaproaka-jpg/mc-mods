@@ -69,6 +69,11 @@ public final class Config {
      * mobGriefing off), and strong packs send bigger parties, with a creeper. Off unless a world turns it on.
      */
     public boolean sieges = false;
+    /**
+     * Vendettas (VENDETTAS.md): a pack a player wronged enough swears one, warns, gathers its grunts and its allies' for
+     * a night or more and sends a warband at the player. Needs the strategy on; false: no pack ever swears one.
+     */
+    public boolean vendettas = true;
     /** Every number of the strategic layer, by name (config keys tuning.<name>). */
     public final Tuning tuning = Tuning.defaults();
 
@@ -103,6 +108,7 @@ public final class Config {
         c.strategyAsync = PropertiesFile.bool(p, "strategyAsync", c.strategyAsync);
         c.territory = PropertiesFile.bool(p, "territory", c.territory);
         c.sieges = PropertiesFile.bool(p, "sieges", c.sieges);
+        c.vendettas = PropertiesFile.bool(p, "vendettas", c.vendettas);
         for (String key : p.stringPropertyNames()) {
             if (!key.startsWith("tuning.")) continue;
             String name = key.substring("tuning.".length());
@@ -186,12 +192,16 @@ public final class Config {
                 # off. Stronger packs also send bigger patrols, and from a Stronghold up a creeper comes along and
                 # blows itself up at your wall (an explosion does break chests, and spills what was in them).
                 sieges=%b
+                # Vendettas. A pack you wronged enough (its dead, its camp, its works) swears one on you: it warns you,
+                # gathers its grunts and its allies' for one to three nights, then sends a warband after you at night.
+                # They break no blocks unless sieges are on. false: no pack ever swears one. Needs the strategy on.
+                vendettas=%b
 
                 # Strategic layer tuning (advanced). Every number the packs decide by; see the Blood Feud README.
                 """.formatted(hitsToRise, riseCooldownSeconds, encounterCooldownSeconds, encounterChancePercent, spawnSafeRadius,
                 maxActiveBrutes, maxPacks, announceNews, showTitles, language, giveLedger, takeGear, buildCamps, campBlocksPerMinute,
                 retreatMinDistance, retreatMaxDistance, patrolRange, patrolChancePercent, risenLeaveSeconds, risenRestSeconds,
-                strategy, strategyAsync, territory, sieges);
+                strategy, strategyAsync, territory, sieges, vendettas);
         StringBuilder tuned = new StringBuilder(text);
         for (java.util.Map.Entry<String, Double> e : tuning.values().entrySet()) {
             double v = e.getValue();

@@ -109,6 +109,23 @@ public final class Tuning {
     /** Border cells the winner of a raid takes from the loser, when their grounds touch. */
     public double terrRaidCells = 3;
 
+    // ---------------------------------------------------------------- vendettas (VENDETTAS.md)
+
+    /** How much a pack must hold against a player before it thinks of a vendetta. */
+    public double vendettaGrudge = 0.6;
+    /** How much a vendetta must weigh (grudge and character, less fear of the player) to be declared. */
+    public double vendettaThreshold = 0.9;
+    /** What share of its grunts a pack sends; at least this many. */
+    public double vendettaShare = 0.6, vendettaMin = 2;
+    /** What share of an ally's grunts it sends, times its trust. */
+    public double vendettaAllyShare = 0.5;
+    /** Nights on the march looking for the player before the warband gives up and goes home. */
+    public double vendettaWait = 3;
+    /** Nights after a vendetta before the same pack declares another on the same player. */
+    public double vendettaRest = 5;
+    /** Nights of truce a pack that lost a vendetta may keep with the player. */
+    public double vendettaTruce = 10;
+
     // ---------------------------------------------------------------- wood and worksites (WORKSITES.md)
 
     /** Wood the ground gives by itself (deadfall), a night, times its wood yield. */
