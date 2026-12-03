@@ -28,6 +28,8 @@ public final class Caravan {
     public final double[] load = new double[Resource.COUNT];
     /** Game time it was last moved (by the engine or the game). */
     public long movedAt;
+    /** In the world right now: the game moves it, not the clock. Not saved. */
+    public transient boolean shown;
 
     public Caravan(long id, UUID buyer, UUID seller, String dimension, int give, double giveAmount, int take,
                    double takeAmount, long[] route, double length, long now) {

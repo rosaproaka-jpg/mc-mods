@@ -2357,7 +2357,7 @@ public final class Feud {
     }
 
     /** A pack buys {@code take} with {@code give}: at the price they settle, its caravan sets out. */
-    void sendCaravan(Pack a, Pack b, int give, int take) {
+    public void sendCaravan(Pack a, Pack b, int give, int take) {
         if (caravanOf(a) != null || !a.dimension.equals(b.dimension)) return;
         double[] terms = terms(a, b, give, take);
         if (terms == null) return;
@@ -2396,7 +2396,8 @@ public final class Feud {
                 dirty();
                 continue;
             }
-            if (now > c.movedAt) {
+            if (c.shown) c.movedAt = Math.max(c.movedAt, now); // the game walks it
+            else if (now > c.movedAt) {
                 c.progress += tuning.caravanSpeed * (now - c.movedAt) / 1200.0;
                 c.movedAt = now;
             }

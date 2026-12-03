@@ -87,6 +87,7 @@ public final class Bridge {
                             l.miners.setSight(watched); // the miners go out under the same eyes
                             l.works.setSight(watched); // and the worksites' crews and workers (WORKSITES.md)
                             l.workers.setSight(watched);
+                            l.caravans.setSight(watched); // and the caravans on their routes (TRADE.md)
                             return reply(c, List.of("sight=watchers range=" + SIGHT_RANGE));
                         }))
                         .then(Commands.literal("real").executes(c -> {
@@ -122,6 +123,7 @@ public final class Bridge {
                         .then(Commands.literal("who").executes(c -> reply(c, live(c).miners.who()))))
                 .then(Commands.literal("works").executes(c -> reply(c, works(live(c)))))
                 .then(Commands.literal("workers").executes(c -> reply(c, live(c).workers.report())))
+                .then(Commands.literal("caravans").executes(c -> reply(c, live(c).caravans.report())))
                 .then(Commands.literal("sites").executes(c -> reply(c, live(c).works.report()))
                         .then(Commands.literal("fund").executes(c -> {
                             // every pack gets what starting a worksite takes, so a scenario needn't wait weeks for it
