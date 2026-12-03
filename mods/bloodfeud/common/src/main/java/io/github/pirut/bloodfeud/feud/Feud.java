@@ -2321,6 +2321,8 @@ public final class Feud {
     /** Trades on their way, by id. Saved. */
     public final Map<Long, Caravan> caravans = new LinkedHashMap<>();
     public long nextCaravan = 1;
+    /** Caravans sent and come home since the world loaded (for the bridge). Not saved. */
+    public int caravansSent, caravansHome;
 
     /** What one more unit of {@code r} is worth to a pack with these stores (diminishing, a little past what it wants). */
     double unitWorth(double[] stores, int r) {
@@ -2369,6 +2371,7 @@ public final class Feud {
         c.load[give] = debit(a, give, terms[0]);
         a.outflow[give] -= c.load[give]; // not gone: on the road
         caravans.put(c.id, c);
+        caravansSent++;
         dirty();
         a.remember(clock, Msg.of("news.caravan.out", nc(a), num(terms[1]), res(take), num(terms[0]), res(give), nc(b)));
     }
@@ -2438,6 +2441,7 @@ public final class Feud {
             credit(a, r, v);
             a.inflow[r] += v;
         }
+        caravansHome++;
         Pack b = pack(c.seller);
         if (b != null) {
             Tie t = tie(a, b.id);

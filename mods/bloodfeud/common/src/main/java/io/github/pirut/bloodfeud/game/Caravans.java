@@ -455,8 +455,8 @@ final class Caravans {
         Feud f = live.feud();
         List<String> out = new ArrayList<>();
         double n = Math.max(1, ticks);
-        out.add(String.format(java.util.Locale.ROOT, "caravans out=%d shown=%d spawned=%d left=%d robbed=%d broken=%d meanMs=%.4f maxMs=%.3f",
-                f.caravans.size(), shown.size(), spawned, left, robbed, broken, nanos / n / 1e6, maxNanos / 1e6));
+        out.add(String.format(java.util.Locale.ROOT, "caravans out=%d sent=%d home=%d shown=%d spawned=%d left=%d robbed=%d broken=%d meanMs=%.4f maxMs=%.3f",
+                f.caravans.size(), f.caravansSent, f.caravansHome, shown.size(), spawned, left, robbed, broken, nanos / n / 1e6, maxNanos / 1e6));
         for (Caravan c : f.caravans.values()) {
             double[] at = point(c.route, c.along());
             Shown s = shown.get(c.id);
