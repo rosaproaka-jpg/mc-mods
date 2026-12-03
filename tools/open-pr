@@ -1,0 +1,46 @@
+#!/usr/bin/env sh
+# Opens a pull request from this fork to the original repository, from a text file in tools/pr/:
+#
+#   tools/open-pr tools/pr/bloodfeud-crafts.md
+#
+# The file starts with three lines (title:, head:, base:), a blank line, then the description.
+# With the GitHub CLI installed and logged in (`gh auth login`), the pull request is opened at once.
+# Without it, the script prints a link that opens GitHub's "new pull request" page already filled
+# in, and tries to open it in your browser: check it there and press "Create pull request".
+#
+# UPSTREAM sets the original repository (default pirut/mc-mods); the fork is read from `origin`.
+set -eu
+file=${1:?usage: tools/open-pr tools/pr/<name>.md}
+[ -f "$file" ] || { echo "no such file: $file" >&2; exit 1; }
+upstream=${UPSTREAM:-pirut/mc-mods}
+title=$(sed -n 's/^title: //p' "$file" | head -1)
+head=$(sed -n 's/^head: //p' "$file" | head -1)
+base=$(sed -n 's/^base: //p' "$file" | head -1)
+[ -n "$title" ] && [ -n "$head" ] && [ -n "$base" ] || { echo "$file needs title:, head: and base: lines" >&2; exit 1; }
+body=$(mktemp)
+trap 'rm -f "$body"' EXIT
+awk 'NR > 1 && !started && /^$/ { started = 1; next } started' "$file" > "$body"
+origin=$(git remote get-url origin)
+fork=$(printf '%s\n' "$origin" | sed -E 's#^.*github\.com[:/]+##; s#\.git$##; s#^.*/git/##' | cut -d/ -f1)
+[ -n "$fork" ] || { echo "can't tell the fork's owner from origin ($origin)" >&2; exit 1; }
+if ! git ls-remote --exit-code origin "refs/heads/$head" >/dev/null 2>&1; then
+    echo "the branch $head isn't on the fork yet: push it first (git push origin $head)" >&2
+    exit 1
+fi
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    gh pr create --repo "$upstream" --base "$base" --head "$fork:$head" --title "$title" --body-file "$body"
+    exit 0
+fi
+url=$(python3 - "$upstream" "$base" "$fork" "$head" "$title" "$body" <<'PY'
+import sys, urllib.parse
+upstream, base, fork, head, title, body = sys.argv[1:7]
+repo = upstream.split('/')[1]
+text = open(body, encoding='utf-8').read()
+q = urllib.parse.urlencode({'quick_pull': '1', 'title': title, 'body': text})
+print(f'https://github.com/{upstream}/compare/{base}...{fork}:{repo}:{head}?{q}')
+PY
+)
+echo "GitHub CLI not found or not logged in. Open this link, check the text and press \"Create pull request\":"
+echo
+echo "$url"
+command -v xdg-open >/dev/null 2>&1 && xdg-open "$url" >/dev/null 2>&1 || true
