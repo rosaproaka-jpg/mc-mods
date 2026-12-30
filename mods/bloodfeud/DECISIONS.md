@@ -895,6 +895,10 @@ caíam sobre as tendas); passaram a procurar chão livre logo fora do acampament
 e NeoForge 158 testes unitários passam; os 12 GameTests passam, com a ressalva de que `worksitesAreBuiltAndMended` e
 `workersWorkTheLand` falham às vezes conforme o terreno onde o teste calha, também no `main` sem estas alterações (1 em
 3 corridas), o que fica por corrigir à parte.
+(e) **Correção do teste (depois).** O próprio `aWarbandHuntsAndComesHome` falhou 1 vez em 8 com um capanga a 40,01
+blocos do jogador, quando o teste aceitava 40. O bando aparece num ponto a 30 blocos (ou 22), achado a até 6 desse, e
+cada capanga a até 8 do ponto, por isso pode chegar a uns 53 blocos na diagonal. O jogo estava certo; o limite do teste
+passa a ser esse alcance (`WARBAND_REACH`), e o chão que o teste espera ver vivo cresce na mesma medida (56 blocos).
 
 ## Ambiguidades do blueprint
 
