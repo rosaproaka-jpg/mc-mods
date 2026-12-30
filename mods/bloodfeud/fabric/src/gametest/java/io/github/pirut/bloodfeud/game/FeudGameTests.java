@@ -1111,13 +1111,13 @@ public final class FeudGameTests implements FabricGameTest {
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
         BlockPos c = h.absolutePos(new BlockPos(4, 0, 4)).offset(-3000, 0, 3000);
         Runnable cleanUp = () -> {
-            forceAround(level, c, 48, false);
+            forceAround(level, c, 64, false);
             Live.get(server).configureStrategy(strategyWas);
             BloodFeud.config().sieges = siegesWere;
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylightWas, server);
             level.setDayTime(timeWas);
         };
-        forceAround(level, c, 48, true);
+        forceAround(level, c, 64, true);
         level.setDayTime(18000); // midnight
         Feud f = live.feud();
         Pack pack = live.bridgePack(Family.ROTTEN, c.getX() + 300, c.getZ(), 1, 12);
@@ -1147,7 +1147,7 @@ public final class FeudGameTests implements FabricGameTest {
                 if (phase[0] == 0) {
                     // the ground round the player has to be live, entities and all, as round any real player
                     boolean live4 = true;
-                    for (int dx = -40; dx <= 40; dx += 16) for (int dz = -40; dz <= 40; dz += 16)
+                    for (int dx = -56; dx <= 56; dx += 8) for (int dz = -56; dz <= 56; dz += 8) // as far as a grunt can come out
                         live4 &= level.isPositionEntityTicking(watched.offset(dx, 0, dz));
                     if (t < 5 || !live4) {
                         if (t > 1200) h.fail("the ground round the player never came alive");
@@ -1167,7 +1167,8 @@ public final class FeudGameTests implements FabricGameTest {
                                     + ", mobs near: " + near.size() + " " + near.stream().map(x -> x.getType().toShortString()
                                     + "@" + x.blockPosition().toShortString() + (bd.members.containsKey(x.getUUID()) ? "*" : "")).toList());
                         }
-                        if (e.distanceTo(player) > 40) h.fail("a warband grunt came out " + e.distanceTo(player) + " blocks away");
+                        // its spot is 30 blocks out (or 22), found within 6 of that, and each grunt within 8 of the spot
+                        if (e.distanceTo(player) > WARBAND_REACH) h.fail("a warband grunt came out " + e.distanceTo(player) + " blocks away");
                         if (!band.outing.members.contains(m)) h.fail("a warband grunt is not part of an outing (sieges would miss it)");
                     }
                     int killed = 0;
@@ -1208,6 +1209,9 @@ public final class FeudGameTests implements FabricGameTest {
     }
 
     /** Keeps the ground round a place ticking, entities included, as a player standing there does (or stops). */
+    /** The farthest a warband grunt can come out from its player: 30 + 6 + 8 blocks, the last two on the diagonal. */
+    private static final double WARBAND_REACH = 30 + (6 + 8) * Math.sqrt(2) + 3;
+
     private static void forceAround(ServerLevel level, BlockPos at, int radius, boolean on) {
         int r = (radius + 15) >> 4;
         for (int x = (at.getX() >> 4) - r; x <= (at.getX() >> 4) + r; x++) {
