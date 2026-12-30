@@ -7,7 +7,7 @@ issueTrackerURL="https://github.com/pirut/mc-mods/issues"
 # chunks are 16 blocks tall and empty (blocks live in cubes), so players and mobs fell through the
 # ground, and rays, explosions, redstone, hoppers and block patterns would miss blocks. Lithium reads
 # this from every installed mod and turns these features off; everything else in Lithium stays on.
-"lithium:options" = { "mixin.entity.collisions.movement" = false, "mixin.entity.collisions.intersection" = false, "mixin.world.raycast" = false, "mixin.world.explosions.block_raycast" = false, "mixin.world.inline_block_access" = false, "mixin.block.redstone_wire" = false, "mixin.block_pattern_matching" = false, "mixin.ai.non_poi_block_search" = false, "mixin.ai.poi.fast_portals" = false, "mixin.entity.inactive_navigations" = false, "mixin.util.block_entity_retrieval" = false }
+"lithium:options" = { "mixin.entity.collisions.movement" = false, "mixin.entity.collisions.intersection" = false, "mixin.world.raycast" = false, "mixin.world.explosions.block_raycast" = false, "mixin.world.inline_block_access" = false, "mixin.block.redstone_wire" = false, "mixin.block_pattern_matching" = false, "mixin.ai.non_poi_block_search" = false, "mixin.ai.poi" = false, "mixin.ai.poi.fast_portals" = false, "mixin.entity.inactive_navigations" = false, "mixin.util.block_entity_retrieval" = false }
 
 [[mods]]
 modId="${mod_id}"
@@ -70,3 +70,13 @@ type="optional"
 versionRange="[0.8.12-beta.1+mc1.21.1,0.9)"
 ordering="AFTER"
 side="CLIENT"
+
+# C2Chunk 0.0.6 is a cubic-chunks engine of its own: it overrides Level's min height and height and the dimension
+# type's limits, which shrank Chunks3's cubic world to Y 0..16 (pirut/earth-platform#371). The two can't share a game.
+[[dependencies.${mod_id}]]
+modId="c2chunk"
+type="incompatible"
+reason="C2Chunk is another cubic-chunks engine. It changes the world height and the dimension types that Chunks3 builds on (it shrinks the cubic world to Y 0..16), so both cannot run together. Remove C2Chunk to play."
+versionRange="*"
+ordering="NONE"
+side="BOTH"

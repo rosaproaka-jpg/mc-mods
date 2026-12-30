@@ -90,7 +90,7 @@ public final class CubicEvents {
         if (level.dimension() != Level.OVERWORLD || !(CubicLevel.of(level) instanceof ServerCubeWorld cubes)) return null;
         int border = net.minecraft.util.Mth.floor(level.getWorldBorder().getDistanceToBorder(spawn.getX(), spawn.getZ()));
         int radius = Math.max(0, Math.min(level.getServer().getSpawnRadius(level), border - 1));
-        int[] spot = scatter(cubes, new int[]{spawn.getX(), spawn.getZ()}, radius);
+        int[] spot = scatter(cubes, new int[]{spawn.getX(), spawn.getZ()}, radius, level.random);
         int moved = Math.max(Math.abs(spot[0] - spawn.getX()), Math.abs(spot[1] - spawn.getZ()));
         // The radius bounds where the spot is scattered; the search round it stays local, however wide the radius.
         Vec3 stand = standOn(cubes, spot[0], spot[1], Math.min(STAND_REACH, radius - moved), true);
@@ -189,7 +189,7 @@ public final class CubicEvents {
             ArrivalWait.Next next;
             Vec3 found;
             try {
-                int ground = Math.max(generator.surfaceY(arrival.x, arrival.z), generator.waterY(arrival.x, arrival.z));
+                int ground = generator.landingY(arrival.x, arrival.z);
                 BlockPos at = new BlockPos(arrival.x, ground, arrival.z);
                 // Nobody may be there yet: the cubes in first must not go again while the rest, or the structures, are made.
                 cubes.keepAround(arrival.holder(), at);
@@ -295,21 +295,31 @@ public final class CubicEvents {
      */
     public static int[] scatter(ServerCubeWorld cubes, int[] spot) {
         if (!(cubes.level() instanceof ServerLevel level)) return spot;
+        return scatter(cubes, spot, level.random);
+    }
+
+    /**
+     * As {@link #scatter(ServerCubeWorld, int[])}, drawing from {@code random}: off the server thread, a source of the
+     * caller's own, as the level's may only be drawn from on its thread.
+     */
+    public static int[] scatter(ServerCubeWorld cubes, int[] spot, net.minecraft.util.RandomSource random) {
+        if (!(cubes.level() instanceof ServerLevel level)) return spot;
         // An Earth world sets the rule to 0 so vanilla never searches the stand-in overworld for a
         // spawn; the Earth then scatters over vanilla's default instead.
         int rule = level.getServer().getSpawnRadius(level);
-        return scatter(cubes, spot, rule > 0 ? rule : DEFAULT_SPAWN_RADIUS);
+        return scatter(cubes, spot, rule > 0 ? rule : DEFAULT_SPAWN_RADIUS, random);
     }
 
     /** A random dry column within {@code radius} blocks of a spot, as {@link #scatter(ServerCubeWorld, int[])}; the spot itself for 0. */
-    private static int[] scatter(ServerCubeWorld cubes, int[] spot, int radius) {
-        if (radius <= 0 || !(cubes.level() instanceof ServerLevel level)) return spot;
+    private static int[] scatter(ServerCubeWorld cubes, int[] spot, int radius, net.minecraft.util.RandomSource random) {
+        if (radius <= 0) return spot;
         CubeGenerator generator = cubes.generator();
         int ground = generator.surfaceY(spot[0], spot[1]);
         for (int attempt = 0; attempt < 16; attempt++) {
-            int x = spot[0] + level.random.nextInt(radius * 2 + 1) - radius, z = spot[1] + level.random.nextInt(radius * 2 + 1) - radius;
+            int x = spot[0] + random.nextInt(radius * 2 + 1) - radius, z = spot[1] + random.nextInt(radius * 2 + 1) - radius;
             int y = generator.surfaceY(x, z);
-            if (generator.waterY(x, z) < y && Math.abs(y - ground) <= Math.max(2, radius / 2)) return new int[]{x, z};
+            if (generator.waterY(x, z) < y && Math.abs(y - ground) <= Math.max(2, radius / 2)
+                    && generator.allowsLanding(x, z)) return new int[]{x, z};
         }
         return spot;
     }
@@ -373,7 +383,7 @@ public final class CubicEvents {
      */
     @Nullable private static Vec3 standOn(ServerCubeWorld cubes, int x, int z, int reach, boolean loadAll) {
         CubeGenerator generator = cubes.generator();
-        int ground = Math.max(generator.surfaceY(x, z), generator.waterY(x, z));
+        int ground = generator.landingY(x, z);
         if (loadAll) cubes.loadAround(new BlockPos(x, ground, z));
         else cubes.readyAround(new BlockPos(x, ground, z)); // asked of the workers, never made here
         // First somewhere dry and roomy, so nobody arrives in a one-block pit facing a wall, then dry
@@ -382,7 +392,7 @@ public final class CubicEvents {
             for (int radius = 0; radius <= reach; radius++) for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
                 boolean roomy = pass % 2 == 0, dry = generator.waterY(x + dx, z + dz) < generator.surfaceY(x + dx, z + dz);
-                if (pass < 2 && !dry) continue;
+                if ((pass < 2 && !dry) || !generator.allowsLanding(x + dx, z + dz)) continue;
                 int y = Math.max(generator.surfaceY(x + dx, z + dz), generator.waterY(x + dx, z + dz)) + 1;
                 if (open(cubes, x + dx, y, z + dz) && open(cubes, x + dx, y + 1, z + dz) && cubes.isLoaded(new BlockPos(x + dx, y - 1, z + dz))
                         && !cubes.getBlockState(new BlockPos(x + dx, y - 1, z + dz)).is(net.minecraft.world.level.block.Blocks.POWDER_SNOW)
@@ -392,6 +402,15 @@ public final class CubicEvents {
                 }
             }
         int y = ground + 1;
+        if (!generator.allowsLanding(x, z)) {
+            // The search ran out of ground. Require a real roof and clear headroom before
+            // using it. Never clear a path into a building or place the player in midair.
+            if (ground <= Math.max(generator.surfaceY(x, z), generator.waterY(x, z))
+                    || !loaded(cubes, x, ground, z, loadAll) || !open(cubes, x, y, z) || !open(cubes, x, y + 1, z)) return null;
+            var roof = cubes.getBlockState(new BlockPos(x, ground, z));
+            if (!roof.isSolid() || roof.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW)) return null;
+            return new Vec3(x + 0.5, y, z + 0.5);
+        }
         // Under a closed canopy, clear the leaves where the player stands rather than land on the treetops.
         if (cubes.getBlockState(new BlockPos(x, y - 1, z)).isSolid() && leafy(cubes, x, y, z) && leafy(cubes, x, y + 1, z)) {
             clearLeaves(cubes, x, y, z);
@@ -526,12 +545,29 @@ public final class CubicEvents {
             source.sendFailure(Component.literal("The cubic world is missing from this save."));
             return 0;
         }
-        Vec3 spot = arrival(cubes);
-        if (spot == null) { source.sendFailure(Component.literal("Could not make the cubes there; see the log.")); return 0; }
-        player.teleportTo(level, spot.x, spot.y, spot.z, player.getYRot(), player.getXRot());
-        tellPlace(source, cubes, BlockPos.containing(spot));
-        String credits = cubes.generator().credits();
-        if (!credits.isEmpty()) source.sendSuccess(() -> Component.literal(credits).withStyle(ChatFormatting.GRAY), false);
+        // The landing search reads ground kilometres out, which a generator may fetch over the network, and the cubes
+        // there may be new: the search runs on the IO pool and the player lands as an arrival once the workers have
+        // made the cubes, so neither holds the server thread (any player may run this command).
+        ResourceKey<Level> from = player.level().dimension();
+        net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create(level.random.nextLong());
+        source.sendSuccess(() -> Component.literal("Finding ground in the cubic world...").withStyle(ChatFormatting.GRAY), false);
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> scatter(cubes, landing(cubes, null), random), Util.ioPool())
+                .whenComplete((spot, failure) -> source.getServer().execute(() -> {
+                    if (CubicLevel.of(level) != cubes) return; // the world closed meanwhile
+                    if (failure != null) {
+                        Cubic.LOGGER.warn("No landing in the cubic world to be had now: {}", failure.toString());
+                        source.sendFailure(Component.literal("Could not load the ground there yet. Try again in a minute."));
+                        return;
+                    }
+                    String why = Trips.whyCalledOff(player.isRemoved(), player.isDeadOrDying(), from, player.level().dimension());
+                    if (why != null) {
+                        if (!player.isRemoved()) source.sendFailure(Component.literal(why));
+                        return;
+                    }
+                    arriveWhenReady(source, player, level, spot[0], spot[1], null);
+                    String credits = cubes.generator().credits();
+                    if (!credits.isEmpty()) source.sendSuccess(() -> Component.literal(credits).withStyle(ChatFormatting.GRAY), false);
+                }));
         return 1;
     }
 
@@ -678,7 +714,20 @@ public final class CubicEvents {
             if (open != null) return open;
         }
         int[] spot = search(generator, centre, maxRadius, welcoming, Integer.MAX_VALUE, null);
-        return spot != null ? spot : centre;
+        if (spot != null) return spot;
+        if (generator.allowsLanding(centre[0], centre[1])) return centre;
+        // An enclosure can cover the whole ordinary search, especially on low coastal ground.
+        // Find an allowed alternative even where the elevation test rejected every candidate.
+        for (int radius = 4; radius <= maxRadius; radius += 4) {
+            for (int d = -radius; d < radius; d += 4) {
+                for (int edge = 0; edge < 4; edge++) {
+                    int x = centre[0] + switch (edge) { case 0 -> d; case 1 -> radius; case 2 -> -d; default -> -radius; };
+                    int z = centre[1] + switch (edge) { case 0 -> -radius; case 1 -> d; case 2 -> radius; default -> -d; };
+                    if (generator.allowsLanding(x, z)) return new int[]{x, z};
+                }
+            }
+        }
+        return centre;
     }
 
     private static int[] search(CubeGenerator generator, int[] centre, int maxRadius, boolean welcoming, int highest) {
@@ -732,7 +781,8 @@ public final class CubicEvents {
         if (y <= generator.seaLevel() + 2 || y > highest || generator.waterY(x, z) >= y) return false;
         int slope = Math.abs(generator.surfaceY(x + 2, z) - generator.surfaceY(x - 2, z))
                 + Math.abs(generator.surfaceY(x, z + 2) - generator.surfaceY(x, z - 2));
-        return slope <= 3 && !(welcoming && generator.barren(x, z, y)) && (unwooded == null || !unwooded.wooded(x, z));
+        return slope <= 3 && !(welcoming && generator.barren(x, z, y))
+                && (unwooded == null || !unwooded.wooded(x, z)) && generator.allowsLanding(x, z);
     }
 
     /**

@@ -103,10 +103,11 @@ public final class Chunks3Config {
     /**
      * Smooth far ground (see {@code FarMesher#smoothFor}): from 32-block voxels out the ground is drawn as a smooth
      * surface rather than stairs of voxels; the four finer levels, which show what players built, keep their blocks.
-     * In Cubic worlds alone by default, on in every cubic dimension, or off. Read as a world's far terrain starts.
+     * Off by default: far terrain is blocks all the way out, as Minecraft looks. Read as a world's far terrain starts.
+     * A file saved while Cubic worlds were smooth by default ({@code cubic_worlds}) reads as off.
      */
     public enum FarSmooth {
-        CUBIC_WORLDS(null), ON("true"), OFF("false");
+        OFF(null), ON("true");
 
         /** The value of {@code -Dchunks3.far.smooth} it stands for; none for the default. */
         final String property;
@@ -119,22 +120,22 @@ public final class Chunks3Config {
     /** The far terrain's reach (see {@link Far#detail()}): 4 is about 37 km, 11 (the default) about 94 km, 48 about 397 km. */
     public static final IntValue FAR_DETAIL = new IntValue("farDetail", Far.DEFAULT_DETAIL, 4, Far.MAX_DETAIL);
     public static final EnumValue<Sharpness> FAR_SHARPNESS = new EnumValue<>("farSharpness", Sharpness.BALANCED, Sharpness.class);
-    public static final EnumValue<FarSmooth> FAR_SMOOTH = new EnumValue<>("farSmooth", FarSmooth.CUBIC_WORLDS, FarSmooth.class);
+    public static final EnumValue<FarSmooth> FAR_SMOOTH = new EnumValue<>("farSmooth", FarSmooth.OFF, FarSmooth.class);
     /** A frame rate to hold, or 0 for off: sharpness steps down while the game runs slower (see {@code FarGovernor}). */
     public static final IntValue FAR_TARGET_FPS = new IntValue("farTargetFps", 0, 0, 240);
     /** How many far levels are drawn with block textures; coarser ones use flat colours. Read at start. */
     public static final IntValue FAR_TEXTURED_LEVELS = new IntValue("farTexturedLevels", Far.MAX_LEVEL, 0, Far.MAX_LEVEL);
-    /** Radius in blocks of the real-cube zoom patch around the crosshair (16 to 64, clamped by server ceiling). Applies at once. */
-    public static final IntValue ZOOM_PATCH_RADIUS = new IntValue("zoomPatchRadius", 48, 16, 64);
+    /** Radius in blocks of the real-cube zoom patch around the crosshair (16 to 128, clamped by server ceiling). Applies at once. */
+    public static final IntValue ZOOM_PATCH_RADIUS = new IntValue("zoomPatchRadius", 96, 16, 128);
 
-    public static final int DEFAULT_ZOOM_MAX_RADIUS = 64;
+    public static final int DEFAULT_ZOOM_MAX_RADIUS = 128;
     public static final int DEFAULT_ZOOM_MAX_HEIGHT = 12;
-    public static final int DEFAULT_ZOOM_BYTES_PER_PLAYER = 48 * 1024;
-    public static final int DEFAULT_ZOOM_BYTES_PER_WORLD = 192 * 1024;
+    public static final int DEFAULT_ZOOM_BYTES_PER_PLAYER = 96 * 1024;
+    public static final int DEFAULT_ZOOM_BYTES_PER_WORLD = 384 * 1024;
     /** Server admin toggle for real-cube zoom patches ({@code config/chunks3-server.properties}). */
     public static final BooleanValue SERVER_ZOOM_ENABLED = new BooleanValue("zoomCubesEnabled", true);
     /** Server ceiling on zoom patch radius in blocks ({@code config/chunks3-server.properties}). */
-    public static final IntValue SERVER_ZOOM_MAX_RADIUS = new IntValue("zoomMaxPatchRadius", DEFAULT_ZOOM_MAX_RADIUS, 16, 64);
+    public static final IntValue SERVER_ZOOM_MAX_RADIUS = new IntValue("zoomMaxPatchRadius", DEFAULT_ZOOM_MAX_RADIUS, 16, 128);
     /** Server ceiling on zoom tile height in cubes ({@code config/chunks3-server.properties}). */
     public static final IntValue SERVER_ZOOM_MAX_HEIGHT = new IntValue("zoomMaxTileHeight", DEFAULT_ZOOM_MAX_HEIGHT, 2, 16);
     /** Server zoom wire budget per player per tick in bytes ({@code config/chunks3-server.properties}). */
@@ -231,13 +232,13 @@ public final class Chunks3Config {
                 "# Real-cube zoom patches: allow clients to receive real block snapshots around their zoomed crosshair.",
                 "# Anti-xray filtering is always applied; no block-entity NBT is ever sent. Default true.",
                 SERVER_ZOOM_ENABLED.key + "=" + SERVER_ZOOM_ENABLED.get(),
-                "# Maximum zoom patch radius in blocks a client may request (16 to 64). Default " + DEFAULT_ZOOM_MAX_RADIUS + ".",
+                "# Maximum zoom patch radius in blocks a client may request (16 to 128). Default " + DEFAULT_ZOOM_MAX_RADIUS + ".",
                 SERVER_ZOOM_MAX_RADIUS.key + "=" + SERVER_ZOOM_MAX_RADIUS.get(),
-                "# Maximum height in cubes (16 blocks each) per zoom tile (2 to 16); taller tiles stay LOD. Default " + DEFAULT_ZOOM_MAX_HEIGHT + ".",
+                "# Maximum height in cubes (16 blocks each) per zoom tile (2 to 16); taller cliffs clamp around crosshair. Default " + DEFAULT_ZOOM_MAX_HEIGHT + ".",
                 SERVER_ZOOM_MAX_HEIGHT.key + "=" + SERVER_ZOOM_MAX_HEIGHT.get(),
-                "# Bandwidth cap per player per tick in bytes for zoom tiles (default " + DEFAULT_ZOOM_BYTES_PER_PLAYER + " = 48 KiB).",
+                "# Bandwidth cap per player per tick in bytes for zoom tiles (default " + DEFAULT_ZOOM_BYTES_PER_PLAYER + " = 96 KiB).",
                 SERVER_ZOOM_BYTES_PER_PLAYER.key + "=" + SERVER_ZOOM_BYTES_PER_PLAYER.get(),
-                "# World-wide bandwidth cap per tick in bytes for zoom tiles across all players (default " + DEFAULT_ZOOM_BYTES_PER_WORLD + " = 192 KiB).",
+                "# World-wide bandwidth cap per tick in bytes for zoom tiles across all players (default " + DEFAULT_ZOOM_BYTES_PER_WORLD + " = 384 KiB).",
                 SERVER_ZOOM_BYTES_PER_WORLD.key + "=" + SERVER_ZOOM_BYTES_PER_WORLD.get());
         try {
             Files.createDirectories(at.getParent());
@@ -319,13 +320,13 @@ public final class Chunks3Config {
         lines.add(FAR_DETAIL.key + "=" + FAR_DETAIL.get());
         lines.add("# How close coarser far levels take over: fast, balanced, sharp, sharpest, extreme or ultra. Default balanced. Applies at once.");
         lines.add(FAR_SHARPNESS.key + "=" + FAR_SHARPNESS.get().name().toLowerCase(Locale.ROOT));
-        lines.add("# Smooth far ground from 32-block voxels out: cubic_worlds (the default: Cubic worlds alone), on or off. Applies as a world opens.");
+        lines.add("# Smooth far ground from 32-block voxels out, instead of blocks: off (the default) or on. Applies as a world opens.");
         lines.add(FAR_SMOOTH.key + "=" + FAR_SMOOTH.get().name().toLowerCase(Locale.ROOT));
         lines.add("# A frame rate to hold (0 for off): far sharpness steps down while the game runs slower than this.");
         lines.add(FAR_TARGET_FPS.key + "=" + FAR_TARGET_FPS.get());
         lines.add("# How many far levels are drawn with block textures (0 to " + Far.MAX_LEVEL + "); coarser ones use flat colours. Applies at the next start.");
         lines.add(FAR_TEXTURED_LEVELS.key + "=" + FAR_TEXTURED_LEVELS.get());
-        lines.add("# Radius in blocks of the real-cube zoom patch around the crosshair (16 to 64; clamped by server ceiling). Applies at once.");
+        lines.add("# Radius in blocks of the real-cube zoom patch around the crosshair (16 to 128; clamped by server ceiling). Applies at once.");
         lines.add(ZOOM_PATCH_RADIUS.key + "=" + ZOOM_PATCH_RADIUS.get());
         for (EngineToggles.Group group : EngineToggles.Group.values()) {
             lines.add("");

@@ -247,12 +247,16 @@ final class Trees {
         return tree.y + s.height() + tree.lift;
     }
 
+    /** No-op ground lookup when placing into sinks that discard {@link TreeShape#GROUND} blocks (far trees). */
+    private static final IntBinaryOperator SKIP_GROUND = (gx, gz) -> -100_000_000;
+
     /**
      * Writes every tree block in the box (x0..x1, y0..y1, z0..z1): ordinary trees first, then
      * sequoias, whose trunks win where the two meet. With {@code giantsOnly}, sequoias only.
+     * Skips ground-height probes for {@link TreeShape#GROUND} blocks since far-tree sinks ignore them.
      */
     void place(int x0, int y0, int z0, int x1, int y1, int z1, boolean giantsOnly, TreeShape.Sink sink) {
-        place(x0, y0, z0, x1, y1, z1, giantsOnly, false, (x, y, z, state, kind, aquatic) -> sink.put(x, y, z, state, kind));
+        place(x0, y0, z0, x1, y1, z1, giantsOnly, false, SKIP_GROUND, (x, y, z, state, kind, aquatic) -> sink.put(x, y, z, state, kind));
     }
 
     /**
@@ -261,6 +265,11 @@ final class Trees {
      * rather than cut to stumps as the ground is cleared.
      */
     void place(int x0, int y0, int z0, int x1, int y1, int z1, boolean giantsOnly, boolean clear, Sink sink) {
+        place(x0, y0, z0, x1, y1, z1, giantsOnly, clear, ground, sink);
+    }
+
+    private void place(int x0, int y0, int z0, int x1, int y1, int z1, boolean giantsOnly, boolean clear,
+                       IntBinaryOperator groundLookup, Sink sink) {
         int cx0 = Math.floorDiv(x0 - REACH, 16), cx1 = Math.floorDiv(x1 + REACH, 16);
         int cz0 = Math.floorDiv(z0 - REACH, 16), cz1 = Math.floorDiv(z1 + REACH, 16);
         TreeShape.Sink drySink = (x, y, z, state, kind) -> sink.put(x, y, z, state, kind, false);
@@ -268,11 +277,11 @@ final class Trees {
         if (!giantsOnly) for (int cz = cz0; cz <= cz1; cz++) for (int cx = cx0; cx <= cx1; cx++)
             for (Planted tree : chunk(cx, cz)) {
                 if (clear && gen.cleared(tree.x, tree.z)) continue;
-                tree.place(x0, y0, z0, x1, y1, z1, ground, tree.aquatic ? wetSink : drySink);
+                tree.place(x0, y0, z0, x1, y1, z1, groundLookup, tree.aquatic ? wetSink : drySink);
             }
         for (int cz = cz0; cz <= cz1; cz++) for (int cx = cx0; cx <= cx1; cx++) {
             if (!gen.giants((cx << 4) + 8, (cz << 4) + 8)) continue;
-            for (Planted tree : giants(cx, cz)) tree.place(x0, y0, z0, x1, y1, z1, ground, tree.aquatic ? wetSink : drySink);
+            for (Planted tree : giants(cx, cz)) tree.place(x0, y0, z0, x1, y1, z1, groundLookup, tree.aquatic ? wetSink : drySink);
         }
     }
 
@@ -284,14 +293,20 @@ final class Trees {
         Planted[] cached = chunks.get(key);
         if (cached != null) return cached;
         List<Planted> trees = new ArrayList<>();
+        boolean colCached = gen.hasColumnCached(cx, cz);
         for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
             int x = (cx << 4) + dx, z = (cz << 4) + dz;
             long r = gen.mix(x, 0x54524545L, z);
             // Chances in 65536ths: cover percent x attempts per chunk x 256 / 100, so most columns stop here.
             int roll = (int) (r & 0xFFFF);
             if (roll >= 150 * MOST * 256 / 100) continue;
-            int h = gen.surfaceY(x, z), water = gen.waterY(x, z);
-            Surface surface = gen.coverAt(x, z, h, water);
+            long gw = gen.groundAndWater(x, z);
+            int h = (int) (gw >> 32), water = (int) gw;
+            if (!colCached) {
+                int maxRoll = gen.maxTreeRoll(x, z, h, water);
+                if (maxRoll >= 0 && roll >= maxRoll) continue;
+            }
+            Surface surface = gen.treeCoverAt(x, z, h, water);
             if (surface.trees() <= 0) continue;
             Tree kind = surface.tree((int) Math.floorMod(r >>> 16, 10));
             // Cheap pre-filter before gen.canopy(x, z): effectiveTrees never exceeds surface.trees().
@@ -418,7 +433,7 @@ final class Trees {
                 if (x >> 4 != cx || z >> 4 != cz || Math.floorMod(r >>> 24, 100) >= 35) continue;
                 int h = gen.surfaceY(x, z), water = gen.waterY(x, z);
                 if (water != DRY) continue;
-                Surface surface = gen.coverAt(x, z, h, water);
+                Surface surface = gen.treeCoverAt(x, z, h, water);
                 if (surface.broadleaf() != Tree.SEQUOIA || surface.trees() <= 0 || !surface.top().is(BlockTags.DIRT)) continue;
                 int foot = h;
                 for (int i = 0; i < 8; i++) {
@@ -486,7 +501,7 @@ final class Trees {
         // Chances in 65536ths: attempts per chunk x 256, as for vanilla's trees.
         if (roll >= mostAdded() * 256) return null;
         int h = gen.surfaceY(x, z), water = gen.waterY(x, z);
-        Surface surface = gen.coverAt(x, z, h, water);
+        Surface surface = gen.treeCoverAt(x, z, h, water);
         Additions here = additions(surface.biome());
         if (here.trees.length == 0) return null;
         int canopy = gen.canopy(x, z);
