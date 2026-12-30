@@ -1030,6 +1030,54 @@ era de tempo). Mudar o jogo, por exemplo fazer as obras esperar pelo acampamento
 correções das obras, 2 de 6 corridas ainda falhavam: a cultura pisada e o zombie bebé). No ramo com tudo junto, as
 caravanas e o bando das Vendetas tinham falhas do mesmo tipo, corrigidas nos seus próprios pedidos (D-52, D-54).
 
+## Testes de propriedades
+
+### D-56 Testes de propriedades com o jqwik: as regras do motor em muitos mundos, e não num só
+
+**Tensão.** Os testes de invariantes (AC-05, AC-07, AC-36, INV-1, INV-8) verificam cada regra num mundo escolhido:
+uma semente, um mapa, mil noites. Uma regra pode valer nesse mundo e falhar noutro. Quando um teste gerado ao acaso
+falha, o mundo que falhou é grande e difícil de ler.
+
+**Escolha.** O jqwik 1.9.2, só nos testes (`testImplementation` no Fabric e no NeoForge do Blood Feud, não no
+`build-logic`). Três propriedades:
+
+- `TerritoryProperties` (AC-36): 1 a 16 clãs em casas distintas, terreno com colinas e até 30 % de terra que ninguém
+  atravessa, 1 a 60 noites em que os clãs enfraquecem, crescem e dormem. Depois de cada noite, cada célula tem um dono
+  no máximo, nenhuma célula fechada tem dono e a terra de cada clã está ligada à casa. A mesma história dá o mesmo
+  mapa. 200 mundos.
+- `EngineProperties`: 1 a 24 clãs, espalhados por 100 a 3000 blocos, com terreno liso ou variado, sementes ao acaso,
+  1 a 30 noites, com a camada estratégica ligada. Depois de cada noite: capangas entre 0 e o teto, armazéns finitos e
+  não negativos, fama finita, sentimentos de todos os laços (com clãs e com jogadores) nos limites, e um chefe que é
+  do clã e está vivo, ou morto mas ainda capaz de voltar. 60 mundos.
+- `SaveProperties` (INV-8, só no Fabric, como o `SaveCompatTest`, porque precisa das tags do jogo): um mundo jogado
+  ao acaso, gravado, carregado e gravado outra vez, dá a mesma gravação. 40 mundos.
+
+A semente fica fixa (`seed = "56"`): cada corrida vê os mesmos mundos, como pede INV-4, e a CI não fica instável por
+causa de um mundo raro. Para explorar mais, muda-se a semente e corre-se outra vez. Os casos que falharam ficam em
+`build/jqwik-database`, nunca no repositório.
+
+**Porquê.** O jqwik gera os mundos e, quando um falha, reduz o caso ao mais pequeno que ainda falha. Corre dentro do
+JUnit 5 que o repositório já usa. A versão 1.9.2 é a última sobre a plataforma JUnit 1.11, a do `junit-bom` 5.11.4
+do repositório (a 1.10.x pede a 1.14). A licença é EPL-2.0, mas só entra nos testes e nunca no jar publicado. Ficar
+fora do `build-logic` evita que a mudança obrigue a reconstruir todos os mods (#202).
+
+**Alternativas.** Ciclos de JUnit sobre muitas sementes: não precisam de dependência, mas não reduzem o caso. Uma
+semente ao acaso em cada corrida: explora mais, mas faz a CI falhar de vez em quando. Pôr o jqwik no `build-logic`
+para todos os mods: fica para quando outro mod o quiser.
+
+**Medido.**
+
+- Fabric: 254 testes, 0 falhas. NeoForge: 152 testes, 0 falhas.
+- Tempos: território 7 a 8 s, motor 0,3 s, gravação 0,4 s.
+- Na primeira versão, a propriedade do motor exigia um chefe vivo e falhou. O jqwik reduziu o caso a 2 clãs e
+  5 noites. Não era um defeito: um clã espera pelo chefe que ainda pode voltar (`Feud.succession`), por isso a regra
+  certa é "vivo, ou morto sem morte final".
+- Para ver que a propriedade da gravação apanha um defeito, estraguei de propósito a leitura da fama (metade do
+  valor). Falhou, e o jqwik reduziu o mundo a 2 clãs e 2 noites, com o caminho `/packs[0]/strategy/fame`. Depois
+  repus o código.
+- Limite: a gravação só apanha um campo que se grava e se lê mal. Um campo que nunca se grava não aparece em nenhuma
+  das duas gravações.
+
 ## Ambiguidades do blueprint
 
 | ID | Estado | Resolução |
