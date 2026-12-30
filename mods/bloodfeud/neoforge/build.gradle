@@ -5,4 +5,11 @@ plugins {
 dependencies {
     // NeoForge-only dependencies go here, for example:
     // implementation "cc.tweaked:cc-tweaked-${minecraft_version}-forge:${cc_version}"
+
+    // Property tests (D-56): jqwik generates the cases and shrinks a failing one to the smallest that still fails.
+    // Tests only, never in the jar. 1.9.2 is the last jqwik on the JUnit platform the repo uses (1.11).
+    testImplementation 'net.jqwik:jqwik:1.9.2'
 }
+// jqwik keeps the cases that failed last time, to try them first; in build/, never in the repository.
+tasks.named('test', Test) { systemProperty 'jqwik.database', layout.buildDirectory.file('jqwik-database').get().asFile.path }
+
