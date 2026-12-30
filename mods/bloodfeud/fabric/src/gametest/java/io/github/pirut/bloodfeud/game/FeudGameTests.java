@@ -586,33 +586,37 @@ public final class FeudGameTests implements FabricGameTest {
         live.configureStrategy(true);
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
         BlockPos c = h.absolutePos(new BlockPos(4, 0, 4)).offset(3000, 0, -3000);
-        int hx = c.getX() >> 4, hz = c.getZ() >> 4;
         Runnable cleanUp = () -> {
-            forceAround(level, c, 72, false);
+            forceAround(level, c, WORKS_FORCED, false);
             Live.get(server).configureStrategy(strategyWas);
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylightWas, server);
         };
-        forceAround(level, c, 72, true);
+        forceAround(level, c, WORKS_FORCED, true);
         Pack pack = live.bridgePack(Family.ROTTEN, c.getX(), c.getZ(), 2, 8);
-        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-            pack.cells.add(io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + dx, hz + dz));
-        io.github.pirut.bloodfeud.feud.Worksite farm = new io.github.pirut.bloodfeud.feud.Worksite(live.feud().nextWorksite++,
-                io.github.pirut.bloodfeud.feud.Worksite.Kind.FARM, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + 3, hz));
-        io.github.pirut.bloodfeud.feud.Worksite pen = new io.github.pirut.bloodfeud.feud.Worksite(live.feud().nextWorksite++,
-                io.github.pirut.bloodfeud.feud.Worksite.Kind.PEN, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx - 3, hz));
-        farm.built = 1;
-        pen.built = 1;
-        pack.worksites.add(farm);
-        pack.worksites.add(pen);
         UUID id = pack.id;
         long start = level.getGameTime();
-        int[] phase = {0};
+        int[] phase = {-1};
+        io.github.pirut.bloodfeud.feud.Worksite[] sites = new io.github.pirut.bloodfeud.feud.Worksite[2];
         List<BlockPos> broken = new java.util.ArrayList<>();
         h.onEachTick(() -> {
             try {
                 long t = level.getGameTime() - start;
                 Live l = Live.get(server);
                 Pack p = l.feud().pack(id);
+                if (phase[0] == -1) {
+                    // the camp first, then the worksites three chunks out from where it stands, as in play (D-55)
+                    if (!campStands(p)) {
+                        if (t > 1200) h.fail("the camp wasn't built in 60 s");
+                        return;
+                    }
+                    int hx = p.campX() >> 4, hz = p.campZ() >> 4;
+                    ownAround(p, hx, hz);
+                    sites[0] = worksite(l, p, io.github.pirut.bloodfeud.feud.Worksite.Kind.FARM, hx + 3, hz);
+                    sites[1] = worksite(l, p, io.github.pirut.bloodfeud.feud.Worksite.Kind.PEN, hx - 3, hz);
+                    phase[0] = 0;
+                    return;
+                }
+                io.github.pirut.bloodfeud.feud.Worksite farm = sites[0], pen = sites[1];
                 if (phase[0] == 0) {
                     boolean done = true;
                     for (io.github.pirut.bloodfeud.feud.Worksite w : p.worksites) {
@@ -620,9 +624,9 @@ public final class FeudGameTests implements FabricGameTest {
                         Works.Placed pl = l.data().worksBuilt.get(w.id);
                         if (s == null || pl == null || pl.done < s.size()) done = false;
                     }
-                    if (p.worksites.size() < 2) h.fail("a worksite was given up: " + l.works.report());
+                    if (p.worksites.size() < 2) fail(h, "a worksite was given up", l.works.report().toString());
                     if (!done) {
-                        if (t > 1200) h.fail("not built in 60 s: " + l.works.report());
+                        if (t > 1200) fail(h, "not built in 60 s", l.works.report().toString());
                         return;
                     }
                     int farmland = 0, crops = 0, fences = 0, banners = 0;
@@ -630,7 +634,7 @@ public final class FeudGameTests implements FabricGameTest {
                         for (WorkBlueprint.Step st : l.works.steps(level, p, w)) {
                             BlockState now = level.getBlockState(st.pos());
                             if (st.role() == WorkBlueprint.Role.CLEAR || st.role() == WorkBlueprint.Role.FILL) continue;
-                            if (!st.matches(now)) h.fail("not as built at " + st.pos() + ": " + now + " for " + st.state() + " " + l.works.report());
+                            if (!st.matches(now)) fail(h, "not as built at " + st.pos() + " (" + w.kind + " " + st.role() + "): " + now + " for " + st.state(), l.works.report().toString());
                             if (now.is(Blocks.FARMLAND)) farmland++;
                             if (st.role() == WorkBlueprint.Role.CROP) crops++;
                             if (now.is(net.minecraft.tags.BlockTags.FENCES)) fences++;
@@ -700,32 +704,20 @@ public final class FeudGameTests implements FabricGameTest {
         live.configureStrategy(true);
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
         BlockPos c = h.absolutePos(new BlockPos(4, 0, 4)).offset(-3000, 0, -3000);
-        int hx = c.getX() >> 4, hz = c.getZ() >> 4;
         Runnable cleanUp = () -> {
-            forceAround(level, c, 72, false);
+            forceAround(level, c, WORKS_FORCED, false);
             Live l = Live.get(server);
             l.configureStrategy(strategyWas);
             l.workers.setSight(CampBuilder::seenByPlayer);
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylightWas, server);
         };
-        forceAround(level, c, 72, true);
+        forceAround(level, c, WORKS_FORCED, true);
         Pack pack = live.bridgePack(Family.ROTTEN, c.getX(), c.getZ(), 2, 12);
-        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-            pack.cells.add(io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + dx, hz + dz));
-        io.github.pirut.bloodfeud.feud.Worksite farm = new io.github.pirut.bloodfeud.feud.Worksite(live.feud().nextWorksite++,
-                io.github.pirut.bloodfeud.feud.Worksite.Kind.FARM, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + 3, hz));
-        io.github.pirut.bloodfeud.feud.Worksite pen = new io.github.pirut.bloodfeud.feud.Worksite(live.feud().nextWorksite++,
-                io.github.pirut.bloodfeud.feud.Worksite.Kind.PEN, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx - 3, hz));
-        io.github.pirut.bloodfeud.feud.Worksite camp = new io.github.pirut.bloodfeud.feud.Worksite(live.feud().nextWorksite++,
-                io.github.pirut.bloodfeud.feud.Worksite.Kind.LUMBER, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + 2, hz + 2));
-        for (io.github.pirut.bloodfeud.feud.Worksite w : List.of(farm, pen, camp)) w.built = 1;
-        pen.herd = 3;
-        pack.worksites.add(farm);
-        pack.worksites.add(pen);
+        io.github.pirut.bloodfeud.feud.Worksite[] sites = new io.github.pirut.bloodfeud.feud.Worksite[3];
         UUID id = pack.id;
         int food = Resource.FOOD.ordinal(), wood = Resource.WOOD.ordinal();
         long start = level.getGameTime();
-        int[] phase = {0};
+        int[] phase = {-1};
         List<BlockPos> trees = new java.util.ArrayList<>();
         double[] storesAt = new double[2];
         h.onEachTick(() -> {
@@ -733,18 +725,37 @@ public final class FeudGameTests implements FabricGameTest {
                 long t = level.getGameTime() - start;
                 Live l = Live.get(server);
                 Pack p = l.feud().pack(id);
+                if (phase[0] == -1) {
+                    // the camp first, then the worksites three chunks out from where it stands, as in play (D-55)
+                    if (!campStands(p)) {
+                        if (t > 1200) h.fail("the camp wasn't built in 60 s");
+                        return;
+                    }
+                    int hx = p.campX() >> 4, hz = p.campZ() >> 4;
+                    ownAround(p, hx, hz);
+                    sites[0] = worksite(l, p, io.github.pirut.bloodfeud.feud.Worksite.Kind.FARM, hx + 3, hz);
+                    sites[1] = worksite(l, p, io.github.pirut.bloodfeud.feud.Worksite.Kind.PEN, hx - 3, hz);
+                    sites[2] = new io.github.pirut.bloodfeud.feud.Worksite(l.feud().nextWorksite++, io.github.pirut.bloodfeud.feud.Worksite.Kind.LUMBER, io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + 1, hz + 4)); // four out: never a hall's ring (D-50)
+                    sites[2].built = 1;
+                    sites[1].herd = 3;
+                    phase[0] = 0;
+                    return;
+                }
+                io.github.pirut.bloodfeud.feud.Worksite farm = sites[0], pen = sites[1], camp = sites[2];
                 if (phase[0] == 0) { // the farm and the pen built (unseen, quickly); trees grown by the lumber camp's chunk
                     List<WorkBlueprint.Step> fs = l.works.steps(level, p, farm), ps = l.works.steps(level, p, pen);
                     Works.Placed fp = l.data().worksBuilt.get(farm.id), pp = l.data().worksBuilt.get(pen.id);
                     if (fs == null || ps == null || fp == null || pp == null || fp.done < fs.size() || pp.done < ps.size()) {
-                        if (t > 1200) h.fail("not built: " + l.works.report());
+                        if (t > 1200) fail(h, "not built", l.works.report().toString());
                         return;
                     }
-                    // natural oaks round the lumber camp's chunk, grown as the world grows them
+                    // natural oaks, grown as the world grows them, just outside the lumber camp's chunk: a camp needs 3
+                    // trees within 12 blocks of its spot (Works.wood), and one in the chunk could take the only room
+                    // there is for it (D-55). 11 blocks out from the chunk's middle, in the chunks round it (the pack's).
                     var feature = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.CONFIGURED_FEATURE)
                             .getHolderOrThrow(net.minecraft.data.worldgen.features.TreeFeatures.OAK);
-                    int cx = (hx + 2) * 16 + 8, cz = (hz + 2) * 16 + 8;
-                    for (int[] o : new int[][]{{-5, -4}, {5, -4}, {-5, 5}, {5, 5}, {0, 7}}) {
+                    int cx = io.github.pirut.bloodfeud.feud.territory.Territory.cx(camp.cell) * 16 + 8, cz = io.github.pirut.bloodfeud.feud.territory.Territory.cz(camp.cell) * 16 + 8;
+                    for (int[] o : new int[][]{{-11, -4}, {11, -4}, {-11, 3}, {11, 3}, {-4, -11}, {3, 11}}) {
                         Integer y = SiteFinder.findSurfaceY(level, cx + o[0], cz + o[1]);
                         if (y == null) continue;
                         BlockPos at = new BlockPos(cx + o[0], y, cz + o[1]);
@@ -770,15 +781,19 @@ public final class FeudGameTests implements FabricGameTest {
                     boolean doneFarm = ws.harvested >= 3 && farm.stock[food] < 0.6 - 0.3, doneWood = ws.felled >= 1;
                     long cows = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,
                             new net.minecraft.world.phys.AABB(BlockPos.of(pen.pos)).inflate(10), e -> e.getTags().contains(Workers.herdTag(pen.id))).size();
+                    if (!p.worksites.contains(camp)) fail(h, "the lumber camp found no room", l.works.report().toString());
                     if (!(doneFarm && doneWood && ws.delivered >= 1 && cows == pen.herd)) {
-                        if (t > 4 * 1200) h.fail("workers didn't work: " + ws.report() + " " + l.works.report() + " cows=" + cows);
+                        if (t > 4 * 1200) fail(h, "workers didn't work: " + ws.report().get(0) + " cows=" + cows, ws.report() + " " + l.works.report());
                         return;
                     }
                     // a felled tree: no log left of it, a sapling at its foot
                     int saplings = 0;
                     for (WorkBlueprint.Step st : l.works.steps(level, p, farm)) {
-                        if (st.role() == WorkBlueprint.Role.CROP && !(level.getBlockState(st.pos()).getBlock() instanceof net.minecraft.world.level.block.CropBlock)) {
-                            h.fail("a crop wasn't planted again at " + st.pos() + ": " + level.getBlockState(st.pos()));
+                        // a crop on farmland a mob trod back to dirt falls, as in play: the farm mends it later
+                        // (WorkBlueprint.Step.matches); any other missing crop wasn't planted again
+                        if (st.role() == WorkBlueprint.Role.CROP && !(level.getBlockState(st.pos()).getBlock() instanceof net.minecraft.world.level.block.CropBlock)
+                                && !level.getBlockState(st.pos().below()).is(Blocks.DIRT)) {
+                            h.fail("a crop wasn't planted again at " + st.pos() + ": " + level.getBlockState(st.pos()) + " on " + level.getBlockState(st.pos().below()));
                         }
                     }
                     for (BlockPos tr : ws.felledAt) {
@@ -1209,6 +1224,36 @@ public final class FeudGameTests implements FabricGameTest {
     }
 
     /** Keeps the ground round a place ticking, entities included, as a player standing there does (or stops). */
+    /** Chunks forced round a works test: the camp may stand a chunk or two from where the pack began, and its worksites, their trees and their ground reach five chunks out from it. */
+    private static final int WORKS_FORCED = 128;
+
+    /** A pack's ground: the chunks within five of (hx, hz). */
+    private static void ownAround(Pack p, int hx, int hz) {
+        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) p.cells.add(io.github.pirut.bloodfeud.feud.territory.Territory.key(hx + dx, hz + dz));
+    }
+
+    /** A worksite of a pack in chunk (cx, cz), paid for and to be built at once (unseen). */
+    private static io.github.pirut.bloodfeud.feud.Worksite worksite(Live l, Pack p, io.github.pirut.bloodfeud.feud.Worksite.Kind kind, int cx, int cz) {
+        io.github.pirut.bloodfeud.feud.Worksite w = new io.github.pirut.bloodfeud.feud.Worksite(l.feud().nextWorksite++, kind, io.github.pirut.bloodfeud.feud.territory.Territory.key(cx, cz));
+        w.built = 1;
+        p.worksites.add(w);
+        return w;
+    }
+
+    /** Whether a pack's camp has been built (its first build done). */
+    private static boolean campStands(Pack p) {
+        return p != null && p.siteSet && p.builtTier > 0;
+    }
+
+    /**
+     * Fails with a short message (a test's failure is saved with its structure, which takes at most 1024 characters:
+     * a longer one is lost) and puts the long detail in the log.
+     */
+    private static void fail(GameTestHelper h, String message, String detail) {
+        BloodFeud.LOG.error("[gametest] {}: {}", message, detail);
+        h.fail(message.length() > 900 ? message.substring(0, 900) + "..." : message + " (detail in the log)");
+    }
+
     /** The farthest a warband grunt can come out from its player: 30 + 6 + 8 blocks, the last two on the diagonal. */
     private static final double WARBAND_REACH = 30 + (6 + 8) * Math.sqrt(2) + 3;
 
@@ -1276,14 +1321,17 @@ public final class FeudGameTests implements FabricGameTest {
                     return;
                 }
                 Mob grunt = live.hireMiner(level, pack, packAt); // a grunt of the pack, tagged as one
-                if (!(grunt instanceof Zombie)) {
+                if (!(grunt instanceof Zombie gz)) {
                     forceAround(level, c, 16, false);
                     h.fail("the pack's grunt is not a zombie: " + grunt);
+                    return;
                 }
+                gz.setBaby(false); // a baby can hop out of the pool before its eyes are ever under water (D-55)
                 grunt.moveTo(packAt.getX() + 0.5, packAt.getY(), packAt.getZ() + 0.5);
                 Zombie wild = EntityType.ZOMBIE.create(level);
                 wild.moveTo(wildAt.getX() + 0.5, wildAt.getY(), wildAt.getZ() + 0.5);
                 wild.finalizeSpawn(level, level.getCurrentDifficultyAt(wildAt), MobSpawnType.EVENT, null);
+                wild.setBaby(false);
                 wild.setPersistenceRequired();
                 level.addFreshEntity(wild);
                 mobs[0] = grunt;

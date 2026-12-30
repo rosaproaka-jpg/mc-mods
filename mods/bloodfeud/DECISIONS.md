@@ -996,6 +996,40 @@ blocos do jogador, quando o teste aceitava 40. O bando aparece num ponto a 30 bl
 cada capanga a até 8 do ponto, por isso pode chegar a uns 53 blocos na diagonal. O jogo estava certo; o limite do teste
 passa a ser esse alcance (`WARBAND_REACH`), e o chão que o teste espera ver vivo cresce na mesma medida (56 blocos).
 
+## Testes de jogo instáveis
+
+### D-55 Os GameTests que falhavam às vezes: o teste montava o que o jogo não faz
+
+(a) **Tensão.** Alguns GameTests falhavam ao acaso, sem nada partido no jogo: num ramo com os ofícios, o comércio e as
+Vendetas juntos, só 2 de 8 corridas passavam inteiras. Um teste que falha ao acaso esconde as falhas a sério e ensina a
+ignorar o vermelho. Repetir a corrida até passar não diz nada.
+(b) **Causas, medidas uma a uma** (cada uma vista na mensagem do teste ou no relatório das obras):
+- `worksitesAreBuiltAndMended`: o teste dava a quinta e o pasto ao clã logo ao criá-lo, enquanto o acampamento ainda se
+  construía. Quando a quinta ficava feita primeiro, o caminho do acampamento (`PATH`, lama compactada nos ROTTEN)
+  passava-lhe por cima, e o teste via lama onde devia estar relva. No jogo as obras vêm sempre depois do acampamento, e
+  o sítio de uma obra recusa chão já construído.
+- `workersWorkTheLand`: o acampamento de lenhadores precisa de 3 árvores a até 12 blocos (`Works.wood`), e o teste
+  fazia-as crescer no próprio chunk do acampamento. Às vezes ocupavam o único sítio que havia (`noRoom`), o acampamento
+  era abandonado e nenhum lenhador saía. Com o acampamento primeiro, apareceu outra causa: o chunk escolhido pelo teste
+  ficava, às vezes, dentro do espaço que a povoação guarda à volta (`settlement`), porque o teste contava os chunks a
+  partir de onde o clã nasceu e não de onde o acampamento ficou. E de vez em quando um capanga ou um animal pisava a terra
+  lavrada, que volta a terra (como no jogo), e a planta caía; o teste tomava isso por uma cultura por replantar.
+- `packZombiesDontDrown`: o capanga podia ser um zombie bebé, que salta da poça antes de ter os olhos debaixo de água.
+(c) **Escolha.** Corrigir os testes, não o jogo, porque em todos os casos o jogo fazia o que o desenho diz:
+- os dois testes das obras esperam o acampamento de pé e só depois dão as obras ao clã, nos chunks contados a partir do
+  acampamento: a quinta e o pasto a três chunks, o acampamento de lenhadores a quatro (fora do anel das oficinas, D-50),
+  e as árvores crescem nos chunks à volta do dele, a 11 blocos do meio, ao alcance mas fora do seu espaço;
+- uma cultura em falta só conta como falha se a terra por baixo não tiver sido pisada (a obra repara-a depois, como
+  `WorkBlueprint.Step.matches` já aceita para a terra lavrada);
+- os zombies do teste do afogamento são adultos;
+- as falhas com relatórios longos passam por `fail(h, mensagem, detalhe)`: a mensagem curta vai para o teste e o detalhe
+  para o registo, porque o jogo guarda a mensagem com a estrutura do teste e perde-a acima de 1024 carateres.
+(d) **Alternativas.** Repetir os testes que falham (esconde as falhas a sério). Alargar os prazos (nenhuma destas falhas
+era de tempo). Mudar o jogo, por exemplo fazer as obras esperar pelo acampamento (já esperam, no jogo; era só o teste).
+(e) **Medido.** No `main` do dono com estas correções, 8 corridas seguidas: os 11 GameTests passam em todas (com só as
+correções das obras, 2 de 6 corridas ainda falhavam: a cultura pisada e o zombie bebé). No ramo com tudo junto, as
+caravanas e o bando das Vendetas tinham falhas do mesmo tipo, corrigidas nos seus próprios pedidos (D-52, D-54).
+
 ## Ambiguidades do blueprint
 
 | ID | Estado | Resolução |
